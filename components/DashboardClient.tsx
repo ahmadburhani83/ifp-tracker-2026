@@ -21,6 +21,8 @@ export interface RegionStat {
   inProgressSchools: number;
   pendingCheckSchools: number;
   totalResi: number;
+  deliveredUnits: number;
+  inProgressUnits: number;
   lastUpdated: string | null;
 }
 
@@ -135,6 +137,8 @@ export default function DashboardClient() {
       inProgressSchools: acc.inProgressSchools + r.inProgressSchools,
       pendingCheckSchools: acc.pendingCheckSchools + r.pendingCheckSchools,
       totalResi: acc.totalResi + r.totalResi,
+      deliveredUnits: acc.deliveredUnits + r.deliveredUnits,
+      inProgressUnits: acc.inProgressUnits + r.inProgressUnits,
     }),
     {
       totalSchools: 0,
@@ -143,6 +147,8 @@ export default function DashboardClient() {
       inProgressSchools: 0,
       pendingCheckSchools: 0,
       totalResi: 0,
+      deliveredUnits: 0,
+      inProgressUnits: 0,
     }
   );
 
@@ -212,17 +218,26 @@ export default function DashboardClient() {
           <div className="mt-1 text-xl font-bold tabular-nums text-green-700">
             {totals.deliveredSchools.toLocaleString("id-ID")}
           </div>
+          <div className="mt-0.5 text-[11px] font-medium tabular-nums text-green-700/80">
+            {totals.deliveredUnits.toLocaleString("id-ID")} unit
+          </div>
         </div>
         <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3.5">
           <div className="text-xs font-medium text-blue-700">Dalam Proses</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-blue-700">
             {totals.inProgressSchools.toLocaleString("id-ID")}
           </div>
+          <div className="mt-0.5 text-[11px] font-medium tabular-nums text-blue-700/80">
+            {totals.inProgressUnits.toLocaleString("id-ID")} unit
+          </div>
         </div>
         <div className="col-span-2 rounded-lg border border-slate-200 bg-white p-3.5 sm:col-span-1">
-          <div className="text-xs font-medium text-slate-500">Total Resi</div>
+          <div className="text-xs font-medium text-slate-500">Total Unit IFP</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">
             {totals.totalResi.toLocaleString("id-ID")}
+          </div>
+          <div className="mt-0.5 text-[11px] tabular-nums text-slate-500">
+            {totals.deliveredUnits.toLocaleString("id-ID")} terkirim · {totals.inProgressUnits.toLocaleString("id-ID")} proses
           </div>
         </div>
       </section>
@@ -270,6 +285,9 @@ export default function DashboardClient() {
                     <div className="text-sm font-bold tabular-nums text-slate-900">
                       {r.activeSchools}
                     </div>
+                    <div className="text-[10px] font-medium tabular-nums text-slate-500">
+                      {r.totalResi.toLocaleString("id-ID")} unit
+                    </div>
                   </div>
                   <div className="rounded bg-green-50 px-2 py-2">
                     <div className="inline-flex items-center gap-1 text-[11px] text-green-700">
@@ -279,6 +297,9 @@ export default function DashboardClient() {
                     <div className="text-sm font-bold tabular-nums text-green-700">
                       {r.deliveredSchools}
                     </div>
+                    <div className="text-[10px] font-medium tabular-nums text-green-700/80">
+                      {r.deliveredUnits.toLocaleString("id-ID")} unit
+                    </div>
                   </div>
                   <div className="rounded bg-blue-50 px-2 py-2">
                     <div className="inline-flex items-center gap-1 text-[11px] text-blue-700">
@@ -287,6 +308,9 @@ export default function DashboardClient() {
                     </div>
                     <div className="text-sm font-bold tabular-nums text-blue-700">
                       {r.inProgressSchools}
+                    </div>
+                    <div className="text-[10px] font-medium tabular-nums text-blue-700/80">
+                      {r.inProgressUnits.toLocaleString("id-ID")} unit
                     </div>
                   </div>
                 </div>

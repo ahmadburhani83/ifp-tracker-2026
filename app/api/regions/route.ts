@@ -18,6 +18,8 @@ export async function GET() {
         in_transit_schools: 0,
         pending_check_schools: 0,
         total_resi: 0,
+        delivered_units: 0,
+        in_transit_units: 0,
         last_updated: null,
       })),
     });
@@ -40,6 +42,8 @@ export async function GET() {
         in_transit_schools: Number(row?.in_transit_schools ?? 0),
         pending_check_schools: Number(row?.pending_check_schools ?? 0),
         total_resi: Number(row?.total_resi ?? 0),
+        delivered_units: Number(row?.delivered_units ?? 0),
+        in_transit_units: Number(row?.in_transit_units ?? 0),
         last_updated: (row?.last_updated as string) ?? null,
       };
     });

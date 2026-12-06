@@ -95,6 +95,8 @@ returns table (
   in_transit_schools bigint,
   pending_check_schools bigint,
   total_resi bigint,
+  delivered_units bigint,
+  in_transit_units bigint,
   last_updated timestamptz
 )
 language sql
@@ -109,6 +111,8 @@ as $$
     count(*) filter (where s.has_shipment and not s.is_delivered)::bigint as in_transit_schools,
     count(*) filter (where not s.is_delivered)::bigint as pending_check_schools,
     coalesce(sum(s.jumlah_resi), 0)::bigint as total_resi,
+    coalesce(sum(s.jumlah_resi) filter (where s.is_delivered), 0)::bigint as delivered_units,
+    coalesce(sum(s.jumlah_resi) filter (where s.has_shipment and not s.is_delivered), 0)::bigint as in_transit_units,
     max(s.updated_at) as last_updated
   from public.schools s
   group by s.region_slug

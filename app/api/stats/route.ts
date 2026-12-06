@@ -23,6 +23,8 @@ export async function GET() {
         inProgressSchools: 0,
         pendingCheckSchools: 0,
         totalResi: 0,
+        deliveredUnits: 0,
+        inProgressUnits: 0,
         lastUpdated: null,
       })),
     });
@@ -49,6 +51,8 @@ export async function GET() {
         inProgressSchools: Number(row?.in_transit_schools ?? 0),
         pendingCheckSchools: Number(row?.pending_check_schools ?? 0),
         totalResi: Number(row?.total_resi ?? 0),
+        deliveredUnits: Number(row?.delivered_units ?? 0),
+        inProgressUnits: Number(row?.in_transit_units ?? 0),
         lastUpdated: (row?.last_updated as string) ?? null,
       };
     });
