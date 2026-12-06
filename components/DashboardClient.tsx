@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Cloud,
+  History,
   MapPin,
   RefreshCw,
   Truck,
@@ -166,6 +167,13 @@ export default function DashboardClient() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/histori"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <History className="h-3.5 w-3.5" />
+            Histori Perubahan
+          </Link>
           <button
             onClick={fetchStats}
             disabled={loading || triggeringSlug !== null}

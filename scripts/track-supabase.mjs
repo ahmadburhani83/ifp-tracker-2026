@@ -18,7 +18,9 @@ async function main() {
   for (let from = 0; from < 25000; from += 1000) {
     let q = sb
       .from("schools")
-      .select("npsn, region_slug, daftar_resi, has_shipment")
+      .select(
+        "npsn, region_slug, region_name, nama_sekolah, kecamatan, daftar_resi, has_shipment, is_delivered, status_terakhir, lokasi_terakhir, jumlah_resi"
+      )
       .eq("is_delivered", false)
       .order("npsn", { ascending: true })
       .range(from, from + 999);
@@ -31,6 +33,7 @@ async function main() {
   }
 
   console.log(`Pending non-delivered schools to check (${targetRegion}): ${pending.length}`);
+  const prevByNpsn = new Map(pending.map((r) => [r.npsn, r]));
   const npsnToRegion = Object.fromEntries(pending.map((r) => [r.npsn, r.region_slug]));
   const foundByResi = new Map();
 
@@ -99,10 +102,49 @@ async function main() {
       byNpsn.set(item.npsn, arr);
     }
 
+    const batchId = `gha_${Date.now()}`;
+    const changesPayload = [];
+
     for (const [npsn, items] of byNpsn.entries()) {
       items.sort((a, b) => a.waktu_terakhir.localeCompare(b.waktu_terakhir));
       const latest = items[items.length - 1];
       const allDelivered = items.every((x) => x.is_delivered);
+
+      const prev = prevByNpsn.get(npsn);
+      if (prev) {
+        let changeType = null;
+        if (!prev.has_shipment) {
+          changeType = "NEW_SHIPMENT";
+        } else if (!prev.is_delivered && allDelivered) {
+          changeType = "DELIVERED";
+        } else if (
+          prev.status_terakhir !== latest.status_terakhir ||
+          prev.lokasi_terakhir !== latest.lokasi_terakhir ||
+          prev.jumlah_resi !== items.length
+        ) {
+          changeType = "STATUS_UPDATE";
+        }
+
+        if (changeType) {
+          changesPayload.push({
+            batch_id: batchId,
+            region_slug: prev.region_slug,
+            region_name: prev.region_name || prev.region_slug,
+            npsn,
+            nama_sekolah: prev.nama_sekolah || latest.penerima_sartrans,
+            kecamatan: prev.kecamatan || "",
+            change_type: changeType,
+            jumlah_unit: items.length,
+            old_status: prev.status_terakhir || "",
+            new_status: latest.status_terakhir,
+            old_lokasi: prev.lokasi_terakhir || "",
+            new_lokasi: latest.lokasi_terakhir,
+            waktu_terakhir: latest.waktu_terakhir,
+            source: "github_actions",
+          });
+        }
+      }
+
       await sb
         .from("schools")
         .update({
@@ -119,6 +161,11 @@ async function main() {
         })
         .eq("npsn", npsn);
     }
+
+    for (let i = 0; i < changesPayload.length; i += 300) {
+      await sb.from("tracking_changes").insert(changesPayload.slice(i, i + 300));
+    }
+    console.log(`Logged ${changesPayload.length} changes to tracking_changes.`);
   }
   console.log("Selesai update Supabase!");
 }

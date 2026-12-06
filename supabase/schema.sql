@@ -84,6 +84,36 @@ create policy "Public read shipments" on public.shipments for select using (true
 drop policy if exists "Public read tracking_jobs" on public.tracking_jobs;
 create policy "Public read tracking_jobs" on public.tracking_jobs for select using (true);
 
+create table if not exists public.tracking_changes (
+  id uuid primary key default gen_random_uuid(),
+  batch_id text not null,
+  region_slug text not null,
+  region_name text not null,
+  npsn text not null,
+  nama_sekolah text not null,
+  kecamatan text default '',
+  change_type text not null,
+  jumlah_unit integer not null default 0,
+  old_status text default '',
+  new_status text not null,
+  old_lokasi text default '',
+  new_lokasi text default '',
+  waktu_terakhir text default '',
+  source text not null default 'trigger',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_tracking_changes_created
+  on public.tracking_changes (created_at desc);
+
+create index if not exists idx_tracking_changes_region_created
+  on public.tracking_changes (region_slug, created_at desc);
+
+alter table public.tracking_changes enable row level security;
+
+drop policy if exists "Public read tracking_changes" on public.tracking_changes;
+create policy "Public read tracking_changes" on public.tracking_changes for select using (true);
+
 -- Fast RPC for region summary cards (avoids fetching 21k rows to client)
 create or replace function public.get_region_summaries()
 returns table (
