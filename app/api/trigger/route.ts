@@ -1,0 +1,220 @@
+import { NextRequest, NextResponse } from "next/server";
+import { REGION_MAP } from "@/lib/regions";
+import { querySartransBatch, SartransItem } from "@/lib/sartrans";
+import { getServiceSupabase, isSupabaseConfigured } from "@/lib/supabase";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const CHUNK_NPSN_SIZE = 100; // 10 batches x 10 NPSN per chunk (~10-15s)
+
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export async function POST(req: NextRequest) {
+  if (!isSupabaseConfigured()) {
+    return NextResponse.json({ error: "Supabase belum dikonfigurasi." }, { status: 500 });
+  }
+
+  try {
+    const body = await req.json();
+    const region = String(body.region ?? "");
+    const mode = String(body.mode ?? "chunk");
+    const cursor = Math.max(0, Number(body.cursor ?? 0));
+
+    if (mode === "cloud") {
+      const ghToken = process.env.GITHUB_TOKEN;
+      const ghRepo = process.env.GITHUB_REPO;
+      if (!ghToken || !ghRepo) {
+        return NextResponse.json(
+          { error: "GITHUB_TOKEN / GITHUB_REPO belum diatur." },
+          { status: 400 }
+        );
+      }
+
+      const ghRes = await fetch(
+        `https://api.github.com/repos/${ghRepo}/actions/workflows/track-ifp.yml/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${ghToken}`,
+            Accept: "application/vnd.github+json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ref: "main",
+            inputs: { region },
+          }),
+        }
+      );
+
+      if (!ghRes.ok) {
+        const errText = await ghRes.text();
+        throw new Error(`GitHub Actions dispatch gagal (${ghRes.status}): ${errText}`);
+      }
+
+      return NextResponse.json({
+        ok: true,
+        mode: "cloud",
+        message: `Job cloud untuk ${region} sudah dikirim ke GitHub Actions. Anda boleh menutup browser HP sekarang.`,
+      });
+    }
+
+    if (!REGION_MAP[region]) {
+      return NextResponse.json({ error: "Wilayah tidak valid" }, { status: 400 });
+    }
+
+    const supabase = getServiceSupabase();
+
+    // ONLY fetch schools that are NOT yet delivered (skip is_delivered = true!)
+    const { data: pendingSchools, count, error: qErr } = await supabase
+      .from("schools")
+      .select("npsn", { count: "exact" })
+      .eq("region_slug", region)
+      .eq("is_delivered", false)
+      .order("npsn", { ascending: true })
+      .range(cursor, cursor + CHUNK_NPSN_SIZE - 1);
+
+    if (qErr) throw qErr;
+
+    const totalPending = count ?? 0;
+    const npsnSlice = (pendingSchools ?? []).map((s) => s.npsn);
+
+    if (npsnSlice.length === 0) {
+      return NextResponse.json({
+        ok: true,
+        done: true,
+        nextCursor: totalPending,
+        totalPending,
+        processedInChunk: 0,
+        foundInChunk: 0,
+        newlyDelivered: 0,
+      });
+    }
+
+    const foundItems: SartransItem[] = [];
+    for (let i = 0; i < npsnSlice.length; i += 10) {
+      await sleep(450);
+      try {
+        const items = await querySartransBatch(npsnSlice.slice(i, i + 10), "2026");
+        foundItems.push(...items);
+      } catch {
+        // Skip transient rate-limit error on a single sub-batch
+      }
+    }
+
+    // Also refresh known non-delivered resi for these pending NPSNs directly by no_resi
+    const foundResiSet = new Set(foundItems.map((x) => x.no_resi));
+    const { data: knownResiRows } = await supabase
+      .from("shipments")
+      .select("no_resi")
+      .in("npsn", npsnSlice)
+      .eq("is_delivered", false);
+
+    const missingResi = (knownResiRows ?? [])
+      .map((r) => r.no_resi)
+      .filter((r) => !foundResiSet.has(r));
+
+    for (let i = 0; i < missingResi.length; i += 10) {
+      await sleep(450);
+      try {
+        const items = await querySartransBatch(missingResi.slice(i, i + 10), "2026");
+        foundItems.push(...items);
+      } catch {
+        // Ignore transient failure
+      }
+    }
+
+    // Group by NPSN and upsert into shipments & schools
+    const byNpsn = new Map<string, SartransItem[]>();
+    const dedupShipments = new Map<string, SartransItem>();
+    for (const item of foundItems) {
+      dedupShipments.set(item.no_resi, item);
+    }
+
+    for (const item of dedupShipments.values()) {
+      const arr = byNpsn.get(item.npsn) ?? [];
+      arr.push(item);
+      byNpsn.set(item.npsn, arr);
+    }
+
+    const nowIso = new Date().toISOString();
+    if (dedupShipments.size > 0) {
+      const shipmentPayload = Array.from(dedupShipments.values()).map((it) => ({
+        no_resi: it.no_resi,
+        npsn: it.npsn,
+        region_slug: region,
+        tanggal_order: it.tanggal_order,
+        penerima_sartrans: it.penerima_sartrans,
+        waktu_terakhir: it.waktu_terakhir,
+        status_terakhir: it.status_terakhir,
+        lokasi_terakhir: it.lokasi_terakhir,
+        total_event: it.total_event,
+        alamat_sartrans: it.alamat_sartrans,
+        is_delivered: it.is_delivered,
+        updated_at: nowIso,
+      }));
+      await supabase.from("shipments").upsert(shipmentPayload, { onConflict: "no_resi" });
+    }
+
+    let newlyDelivered = 0;
+    const schoolUpdates = [];
+    for (const [npsn, items] of byNpsn.entries()) {
+      items.sort((a, b) => a.waktu_terakhir.localeCompare(b.waktu_terakhir));
+      const latest = items[items.length - 1];
+      const allDelivered = items.every((i) => i.is_delivered);
+      if (allDelivered) newlyDelivered++;
+
+      schoolUpdates.push({
+        npsn,
+        has_shipment: true,
+        is_delivered: allDelivered,
+        jumlah_resi: items.length,
+        daftar_resi: items.map((i) => i.no_resi).join(";"),
+        tanggal_order: items[0].tanggal_order,
+        waktu_terakhir: latest.waktu_terakhir,
+        status_terakhir: latest.status_terakhir,
+        lokasi_terakhir: latest.lokasi_terakhir,
+        last_checked_at: nowIso,
+        updated_at: nowIso,
+      });
+    }
+
+    for (const u of schoolUpdates) {
+      await supabase
+        .from("schools")
+        .update({
+          has_shipment: u.has_shipment,
+          is_delivered: u.is_delivered,
+          jumlah_resi: u.jumlah_resi,
+          daftar_resi: u.daftar_resi,
+          tanggal_order: u.tanggal_order,
+          waktu_terakhir: u.waktu_terakhir,
+          status_terakhir: u.status_terakhir,
+          lokasi_terakhir: u.lokasi_terakhir,
+          last_checked_at: u.last_checked_at,
+          updated_at: u.updated_at,
+        })
+        .eq("npsn", u.npsn);
+    }
+
+    const nextCursor = cursor + npsnSlice.length;
+    const done = nextCursor >= totalPending;
+
+    return NextResponse.json({
+      ok: true,
+      done,
+      nextCursor,
+      totalPending,
+      processedInChunk: npsnSlice.length,
+      foundInChunk: dedupShipments.size,
+      newlyDelivered,
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Gagal menjalankan trigger" },
+      { status: 500 }
+    );
+  }
+}

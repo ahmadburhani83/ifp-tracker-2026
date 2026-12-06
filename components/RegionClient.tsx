@@ -1,0 +1,452 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  List,
+  Map as MapIcon,
+  RefreshCw,
+  Search,
+} from "lucide-react";
+import { REGIONS, RegionDef } from "@/lib/regions";
+import RegionMap, { SchoolRow } from "./RegionMap";
+
+interface Props {
+  region: RegionDef;
+  initialSchools: SchoolRow[];
+  configured: boolean;
+  githubEnabled: boolean;
+}
+
+type StatusTab = "active" | "delivered" | "transit" | "all";
+
+export default function RegionClient({
+  region,
+  initialSchools,
+  configured,
+  githubEnabled,
+}: Props) {
+  const router = useRouter();
+  const [tab, setTab] = useState<StatusTab>("active");
+  const [viewMode, setViewMode] = useState<"list" | "map">("list");
+  const [kecFilter, setKecFilter] = useState<string>("ALL");
+  const [bentukFilter, setBentukFilter] = useState<string>("ALL");
+  const [query, setQuery] = useState<string>("");
+
+  const [running, setRunning] = useState(false);
+  const [progressText, setProgressText] = useState("");
+  const [progressPct, setProgressPct] = useState(0);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const stats = useMemo(() => {
+    const total = initialSchools.length;
+    const active = initialSchools.filter((s) => s.has_shipment).length;
+    const delivered = initialSchools.filter((s) => s.is_delivered).length;
+    const transit = initialSchools.filter((s) => s.has_shipment && !s.is_delivered).length;
+    const pending = total - delivered;
+    return { total, active, delivered, transit, pending };
+  }, [initialSchools]);
+
+  const kecamatans = useMemo(() => {
+    return Array.from(new Set(initialSchools.map((s) => s.kecamatan).filter(Boolean))).sort();
+  }, [initialSchools]);
+
+  const bentuks = useMemo(() => {
+    return Array.from(new Set(initialSchools.map((s) => s.bentuk).filter(Boolean))).sort();
+  }, [initialSchools]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return initialSchools.filter((s) => {
+      if (tab === "active" && !s.has_shipment) return false;
+      if (tab === "delivered" && !s.is_delivered) return false;
+      if (tab === "transit" && (!s.has_shipment || s.is_delivered)) return false;
+      if (kecFilter !== "ALL" && s.kecamatan !== kecFilter) return false;
+      if (bentukFilter !== "ALL" && s.bentuk !== bentukFilter) return false;
+      if (q) {
+        const hay = `${s.npsn} ${s.nama_sekolah} ${s.daftar_resi} ${s.lokasi_terakhir} ${s.kecamatan}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [initialSchools, tab, kecFilter, bentukFilter, query]);
+
+  async function handleTriggerRegion() {
+    if (!configured || running) return;
+    setErrorMsg("");
+    setRunning(true);
+    setProgressPct(0);
+    setProgressText(
+      `Memulai tracking ${region.name} (${stats.delivered} sekolah DELIVERED otomatis dilewati, mengecek ${stats.pending} tersisa)...`
+    );
+
+    try {
+      if (githubEnabled) {
+        const res = await fetch("/api/trigger", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ region: region.slug, useGithub: true }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Gagal memicu GitHub Actions");
+        setProgressPct(100);
+        setProgressText(data.message || "Job berjalan di GitHub Actions.");
+        return;
+      }
+
+      let offset = 0;
+      let done = false;
+      let foundTotal = 0;
+      let newDeliv = 0;
+
+      while (!done) {
+        const res = await fetch("/api/trigger", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ region: region.slug, offset }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Gagal memproses batch");
+
+        done = Boolean(data.done);
+        offset = Number(data.nextOffset || 0);
+        const totalPending = Math.max(1, Number(data.totalPending || 1));
+        foundTotal += Number(data.foundInChunk || 0);
+        newDeliv += Number(data.newlyDelivered || 0);
+
+        const pct = Math.min(100, Math.round((offset / totalPending) * 100));
+        setProgressPct(pct);
+        setProgressText(
+          `${offset}/${totalPending} NPSN belum delivered dicek (${pct}%) · ${foundTotal} resi terupdate · +${newDeliv} baru DELIVERED`
+        );
+      }
+
+      setProgressText("Selesai! Memuat ulang data terbaru...");
+      router.refresh();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan");
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+      {/* Top nav + region switcher */}
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Semua Wilayah
+        </Link>
+        <div className="flex items-center gap-2">
+          <a
+            href={`/api/export?region=${region.slug}&filter=${tab}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download CSV
+          </a>
+          <button
+            onClick={handleTriggerRegion}
+            disabled={!configured || running}
+            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} />
+            {running ? "Memproses..." : "Trigger Update"}
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal region pills */}
+      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+        {REGIONS.map((r) => {
+          const active = r.slug === region.slug;
+          return (
+            <Link
+              key={r.slug}
+              href={`/wilayah/${r.slug}`}
+              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                active
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {r.shortName}
+            </Link>
+          );
+        })}
+      </div>
+
+      {/* Region Header */}
+      <div className="mb-5 rounded-lg border border-slate-200 bg-white p-5">
+        <h1 className="text-xl font-bold text-slate-900">{region.name}</h1>
+        <p className="mt-1 text-xs text-slate-500">
+          Total {stats.total.toLocaleString("id-ID")} NPSN ·{" "}
+          <span className="font-semibold text-emerald-700">
+            {stats.delivered} sekolah DELIVERED
+          </span>{" "}
+          (tetap tampil &amp; dilewati saat cek ulang) ·{" "}
+          <span className="font-semibold text-blue-700">{stats.transit} dalam proses</span>
+        </p>
+
+        {errorMsg && (
+          <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">
+            {errorMsg}
+          </div>
+        )}
+
+        {progressText && (
+          <div className="mt-3 rounded-md border border-slate-200 bg-slate-50 p-3">
+            <div className="flex justify-between text-xs font-medium text-slate-700">
+              <span>{progressText}</span>
+              <span className="tabular-nums font-semibold">{progressPct}%</span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div className="h-full bg-emerald-600 transition-all" style={{ width: `${progressPct}%` }} />
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Controls: Tabs + View toggle + Filters */}
+      <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ["active", `Aktif (${stats.active})`],
+                ["delivered", `DELIVERED (${stats.delivered})`],
+                ["transit", `Dalam Proses (${stats.transit})`],
+                ["all", `Semua NPSN (${stats.total})`],
+              ] as Array<[StatusTab, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                onClick={() => setTab(key)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                  tab === key
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex rounded-md border border-slate-200 p-0.5">
+            <button
+              onClick={() => setViewMode("list")}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold ${
+                viewMode === "list" ? "bg-slate-900 text-white" : "text-slate-600"
+              }`}
+            >
+              <List className="h-3.5 w-3.5" />
+              Daftar
+            </button>
+            <button
+              onClick={() => setViewMode("map")}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold ${
+                viewMode === "map" ? "bg-slate-900 text-white" : "text-slate-600"
+              }`}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              Peta
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+          <div className="relative sm:col-span-2">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Cari nama sekolah, NPSN, no. resi, atau lokasi..."
+              className="w-full rounded-md border border-slate-200 py-2 pl-9 pr-3 text-xs focus:border-slate-400 focus:outline-none"
+            />
+          </div>
+          <select
+            value={kecFilter}
+            onChange={(e) => setKecFilter(e.target.value)}
+            className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-slate-400 focus:outline-none"
+          >
+            <option value="ALL">Semua Kecamatan ({kecamatans.length})</option>
+            {kecamatans.map((k) => (
+              <option key={k} value={k}>
+                {k}
+              </option>
+            ))}
+          </select>
+          <select
+            value={bentukFilter}
+            onChange={(e) => setBentukFilter(e.target.value)}
+            className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-slate-400 focus:outline-none"
+          >
+            <option value="ALL">Semua Jenjang</option>
+            {bentuks.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      {viewMode === "map" ? (
+        <RegionMap schools={filtered} />
+      ) : filtered.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Tidak ada data sekolah yang sesuai filter.
+        </div>
+      ) : (
+        <>
+          {/* Mobile Cards */}
+          <div className="space-y-3 md:hidden">
+            {filtered.slice(0, 200).map((s) => (
+              <div key={s.npsn} className="rounded-lg border border-slate-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-semibold text-slate-500">
+                      {s.npsn} · {s.bentuk} · {s.kecamatan}
+                    </span>
+                    <h3 className="text-sm font-bold text-slate-900">{s.nama_sekolah}</h3>
+                  </div>
+                  {s.is_delivered ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <CheckCircle2 className="h-3 w-3" />
+                      DELIVERED
+                    </span>
+                  ) : s.has_shipment ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+                      <Clock className="h-3 w-3" />
+                      PROSES
+                    </span>
+                  ) : (
+                    <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                      Belum Ada
+                    </span>
+                  )}
+                </div>
+
+                {s.has_shipment && (
+                  <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                    <div>
+                      <span className="font-medium">Status:</span> {s.status_terakhir}
+                    </div>
+                    <div>
+                      <span className="font-medium">Posisi:</span> {s.lokasi_terakhir} ({s.waktu_terakhir})
+                    </div>
+                    <div className="truncate">
+                      <span className="font-medium">Resi ({s.jumlah_resi}):</span> {s.daftar_resi}
+                    </div>
+                  </div>
+                )}
+
+                {s.google_maps && (
+                  <a
+                    href={s.google_maps}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"
+                  >
+                    Buka Google Maps <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+                <tr>
+                  <th className="px-3 py-2.5">NPSN</th>
+                  <th className="px-3 py-2.5">Sekolah</th>
+                  <th className="px-3 py-2.5">Kecamatan</th>
+                  <th className="px-3 py-2.5">Resi</th>
+                  <th className="px-3 py-2.5">Status Terakhir</th>
+                  <th className="px-3 py-2.5">Posisi &amp; Waktu</th>
+                  <th className="px-3 py-2.5 text-right">Maps</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.slice(0, 500).map((s) => (
+                  <tr key={s.npsn} className="hover:bg-slate-50">
+                    <td className="px-3 py-2.5 font-mono text-slate-600">{s.npsn}</td>
+                    <td className="px-3 py-2.5">
+                      <div className="font-semibold text-slate-900">{s.nama_sekolah}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {s.bentuk} · {s.status_sekolah}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-600">{s.kecamatan}</td>
+                    <td className="px-3 py-2.5 tabular-nums text-slate-700">
+                      {s.has_shipment ? `${s.jumlah_resi} resi` : "-"}
+                    </td>
+                    <td className="px-3 py-2.5">
+                      {s.is_delivered ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+                          <CheckCircle2 className="h-3 w-3" />
+                          {s.status_terakhir}
+                        </span>
+                      ) : s.has_shipment ? (
+                        <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">
+                          <Clock className="h-3 w-3" />
+                          {s.status_terakhir}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">Belum ada data</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-slate-600">
+                      {s.has_shipment ? (
+                        <>
+                          <div>{s.lokasi_terakhir}</div>
+                          <div className="text-[11px] text-slate-400 tabular-nums">{s.waktu_terakhir}</div>
+                        </>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 text-right">
+                      {s.google_maps ? (
+                        <a
+                          href={s.google_maps}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+                        >
+                          Maps <ExternalLink className="h-3 w-3" />
+                        </a>
+                      ) : (
+                        "-"
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {filtered.length > 500 && (
+              <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+                Menampilkan 500 dari {filtered.length} sekolah. Gunakan pencarian/filter atau Download CSV untuk melihat semua.
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
