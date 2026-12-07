@@ -27,10 +27,14 @@ export interface RegionStat {
   lastUpdated: string | null;
 }
 
+const CACHE_KEY = "ifp_cache_stats_v1";
+
 export default function DashboardClient() {
   const [regions, setRegions] = useState<RegionStat[]>([]);
   const [cloudEnabled, setCloudEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [dataSource, setDataSource] = useState<"cache" | "cloud" | "none">("none");
+  const [lastSyncTime, setLastSyncTime] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [triggeringSlug, setTriggeringSlug] = useState<string | null>(null);
   const [progressText, setProgressText] = useState<string>("");
@@ -42,8 +46,31 @@ export default function DashboardClient() {
       const res = await fetch("/api/stats", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal memuat statistik");
-      setRegions(data.regions || []);
-      setCloudEnabled(Boolean(data.cloudTriggerEnabled));
+      const nextRegions = data.regions || [];
+      const nextCloud = Boolean(data.cloudTriggerEnabled);
+      const nowStr = new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+
+      setRegions(nextRegions);
+      setCloudEnabled(nextCloud);
+      setDataSource("cloud");
+      setLastSyncTime(nowStr);
+
+      try {
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({
+            regions: nextRegions,
+            cloudTriggerEnabled: nextCloud,
+            savedAt: nowStr,
+          })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal memuat data");
     } finally {
@@ -52,6 +79,23 @@ export default function DashboardClient() {
   }, []);
 
   useEffect(() => {
+    // 1. Browser baca cache lokal terlebih dahulu (instan)
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.regions) && parsed.regions.length > 0) {
+          setRegions(parsed.regions);
+          setCloudEnabled(Boolean(parsed.cloudTriggerEnabled));
+          setDataSource("cache");
+          setLastSyncTime(parsed.savedAt || "");
+          setLoading(false);
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+    // 2. Sinkron otomatis ke cloud di latar belakang
     fetchStats();
   }, [fetchStats]);
 
@@ -165,6 +209,17 @@ export default function DashboardClient() {
             <span className="font-semibold text-green-700">DELIVERED</span> tetap tampil &amp;
             otomatis dilewati saat re-tracking
           </p>
+          {dataSource !== "none" && (
+            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  dataSource === "cloud" ? "bg-emerald-500" : "bg-amber-500"
+                }`}
+              />
+              {dataSource === "cloud" ? "Data Cloud Supabase" : "Cache Lokal Browser"}
+              {lastSyncTime ? ` · ${lastSyncTime}` : ""}
+            </div>
+          )}
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
@@ -180,7 +235,7 @@ export default function DashboardClient() {
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh
+            {loading ? "Membaca Cloud..." : "Baca Cloud"}
           </button>
           {cloudEnabled && (
             <button

@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
 
   const region = req.nextUrl.searchParams.get("region") || "kab_mojokerto";
   const filter = req.nextUrl.searchParams.get("filter") || "active";
+  const date = req.nextUrl.searchParams.get("date") || "ALL";
   const sb = getPublicSupabase();
 
   let query = sb
@@ -31,6 +32,9 @@ export async function GET(req: NextRequest) {
   if (filter === "active") query = query.eq("has_shipment", true);
   else if (filter === "delivered") query = query.eq("is_delivered", true);
   else if (filter === "transit") query = query.eq("has_shipment", true).eq("is_delivered", false);
+  if (date !== "ALL" && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    query = query.like("waktu_terakhir", `${date}%`);
+  }
 
   const { data, error } = await query;
   if (error) {

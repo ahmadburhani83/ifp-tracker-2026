@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
+  Calendar,
   CheckCircle2,
   Clock,
+  Cloud,
   Download,
   ExternalLink,
   List,
@@ -32,11 +33,20 @@ export default function RegionClient({
   configured,
   githubEnabled,
 }: Props) {
-  const router = useRouter();
+  const cacheKey = `ifp_cache_region_${region.slug}_v1`;
+
+  const [schools, setSchools] = useState<SchoolRow[]>(initialSchools);
+  const [dataSource, setDataSource] = useState<"cache" | "cloud">(
+    initialSchools.length > 0 ? "cloud" : "cache"
+  );
+  const [lastSyncTime, setLastSyncTime] = useState<string>("");
+  const [syncingCloud, setSyncingCloud] = useState(false);
+
   const [tab, setTab] = useState<StatusTab>("active");
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [kecFilter, setKecFilter] = useState<string>("ALL");
   const [bentukFilter, setBentukFilter] = useState<string>("ALL");
+  const [dateFilter, setDateFilter] = useState<string>("ALL");
   const [query, setQuery] = useState<string>("");
 
   const [running, setRunning] = useState(false);
@@ -44,38 +54,114 @@ export default function RegionClient({
   const [progressPct, setProgressPct] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
 
+  const fetchFromCloud = useCallback(async () => {
+    if (!configured) return;
+    setSyncingCloud(true);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/schools?region=${region.slug}`, { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal membaca data cloud");
+      const rows: SchoolRow[] = data.schools || [];
+      const nowStr = new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setSchools(rows);
+      setDataSource("cloud");
+      setLastSyncTime(nowStr);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ schools: rows, savedAt: nowStr }));
+      } catch {
+        // Ignore storage quota errors
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Gagal membaca cloud");
+    } finally {
+      setSyncingCloud(false);
+    }
+  }, [configured, region.slug, cacheKey]);
+
+  useEffect(() => {
+    // 1. Browser baca cache lokal dulu jika tersedia
+    try {
+      const raw = localStorage.getItem(cacheKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.schools) && parsed.schools.length > 0) {
+          setSchools(parsed.schools);
+          setDataSource("cache");
+          setLastSyncTime(parsed.savedAt || "");
+        }
+      }
+    } catch {
+      // Ignore corrupt cache
+    }
+    // 2. Simpan initialSchools jika ada, atau sinkron cloud
+    if (initialSchools.length > 0) {
+      const nowStr = new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setSchools(initialSchools);
+      setDataSource("cloud");
+      setLastSyncTime(nowStr);
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ schools: initialSchools, savedAt: nowStr }));
+      } catch {
+        // Ignore storage quota
+      }
+    } else if (configured) {
+      fetchFromCloud();
+    }
+  }, [cacheKey, initialSchools, configured, fetchFromCloud]);
+
   const stats = useMemo(() => {
-    const total = initialSchools.length;
-    const active = initialSchools.filter((s) => s.has_shipment).length;
-    const delivered = initialSchools.filter((s) => s.is_delivered).length;
-    const transit = initialSchools.filter((s) => s.has_shipment && !s.is_delivered).length;
+    const total = schools.length;
+    const active = schools.filter((s) => s.has_shipment).length;
+    const delivered = schools.filter((s) => s.is_delivered).length;
+    const transit = schools.filter((s) => s.has_shipment && !s.is_delivered).length;
     const pending = total - delivered;
     return { total, active, delivered, transit, pending };
-  }, [initialSchools]);
+  }, [schools]);
 
   const kecamatans = useMemo(() => {
-    return Array.from(new Set(initialSchools.map((s) => s.kecamatan).filter(Boolean))).sort();
-  }, [initialSchools]);
+    return Array.from(new Set(schools.map((s) => s.kecamatan).filter(Boolean))).sort();
+  }, [schools]);
 
   const bentuks = useMemo(() => {
-    return Array.from(new Set(initialSchools.map((s) => s.bentuk).filter(Boolean))).sort();
-  }, [initialSchools]);
+    return Array.from(new Set(schools.map((s) => s.bentuk).filter(Boolean))).sort();
+  }, [schools]);
+
+  const availableDates = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const s of schools) {
+      const d = (s.waktu_terakhir || "").slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        counts.set(d, (counts.get(d) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [schools]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return initialSchools.filter((s) => {
+    return schools.filter((s) => {
       if (tab === "active" && !s.has_shipment) return false;
       if (tab === "delivered" && !s.is_delivered) return false;
       if (tab === "transit" && (!s.has_shipment || s.is_delivered)) return false;
       if (kecFilter !== "ALL" && s.kecamatan !== kecFilter) return false;
       if (bentukFilter !== "ALL" && s.bentuk !== bentukFilter) return false;
+      if (dateFilter !== "ALL" && !(s.waktu_terakhir || "").startsWith(dateFilter)) return false;
       if (q) {
         const hay = `${s.npsn} ${s.nama_sekolah} ${s.daftar_resi} ${s.lokasi_terakhir} ${s.kecamatan}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [initialSchools, tab, kecFilter, bentukFilter, query]);
+  }, [schools, tab, kecFilter, bentukFilter, dateFilter, query]);
 
   async function handleTriggerRegion() {
     if (!configured || running) return;
@@ -91,7 +177,7 @@ export default function RegionClient({
         const res = await fetch("/api/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ region: region.slug, useGithub: true }),
+          body: JSON.stringify({ region: region.slug, mode: "cloud" }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal memicu GitHub Actions");
@@ -100,7 +186,7 @@ export default function RegionClient({
         return;
       }
 
-      let offset = 0;
+      let cursor = 0;
       let done = false;
       let foundTotal = 0;
       let newDeliv = 0;
@@ -109,26 +195,26 @@ export default function RegionClient({
         const res = await fetch("/api/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ region: region.slug, offset }),
+          body: JSON.stringify({ region: region.slug, mode: "chunk", cursor }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal memproses batch");
 
         done = Boolean(data.done);
-        offset = Number(data.nextOffset || 0);
+        cursor = Number(data.nextCursor || 0);
         const totalPending = Math.max(1, Number(data.totalPending || 1));
         foundTotal += Number(data.foundInChunk || 0);
         newDeliv += Number(data.newlyDelivered || 0);
 
-        const pct = Math.min(100, Math.round((offset / totalPending) * 100));
+        const pct = Math.min(100, Math.round((cursor / totalPending) * 100));
         setProgressPct(pct);
         setProgressText(
-          `${offset}/${totalPending} NPSN belum delivered dicek (${pct}%) · ${foundTotal} resi terupdate · +${newDeliv} baru DELIVERED`
+          `${cursor}/${totalPending} NPSN belum delivered dicek (${pct}%) · ${foundTotal} resi terupdate · +${newDeliv} baru DELIVERED`
         );
       }
 
-      setProgressText("Selesai! Memuat ulang data terbaru...");
-      router.refresh();
+      setProgressText("Selesai! Menyinkronkan data dari cloud...");
+      await fetchFromCloud();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Terjadi kesalahan");
     } finally {
@@ -147,9 +233,17 @@ export default function RegionClient({
           <ArrowLeft className="h-4 w-4" />
           Semua Wilayah
         </Link>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={fetchFromCloud}
+            disabled={!configured || syncingCloud || running}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <Cloud className={`h-3.5 w-3.5 ${syncingCloud ? "animate-pulse text-blue-600" : ""}`} />
+            {syncingCloud ? "Membaca Cloud..." : "Baca Cloud"}
+          </button>
           <a
-            href={`/api/export?region=${region.slug}&filter=${tab}`}
+            href={`/api/export?region=${region.slug}&filter=${tab}&date=${dateFilter}`}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Download className="h-3.5 w-3.5" />
@@ -188,7 +282,18 @@ export default function RegionClient({
 
       {/* Region Header */}
       <div className="mb-5 rounded-lg border border-slate-200 bg-white p-5">
-        <h1 className="text-xl font-bold text-slate-900">{region.name}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-xl font-bold text-slate-900">{region.name}</h1>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                dataSource === "cloud" ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
+            {dataSource === "cloud" ? "Data Cloud Supabase" : "Cache Lokal Browser"}
+            {lastSyncTime ? ` · ${lastSyncTime}` : ""}
+          </span>
+        </div>
         <p className="mt-1 text-xs text-slate-500">
           Total {stats.total.toLocaleString("id-ID")} NPSN ·{" "}
           <span className="font-semibold text-emerald-700">
@@ -265,7 +370,7 @@ export default function RegionClient({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
           <div className="relative sm:col-span-2">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
@@ -300,6 +405,22 @@ export default function RegionClient({
               </option>
             ))}
           </select>
+          <div className="relative">
+            <Calendar className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <select
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              aria-label="Filter Tanggal Update"
+              className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-slate-400 focus:outline-none"
+            >
+              <option value="ALL">Semua Tanggal ({availableDates.length})</option>
+              {availableDates.map(([d, cnt]) => (
+                <option key={d} value={d}>
+                  {d} ({cnt})
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
       </div>
 
