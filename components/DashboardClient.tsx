@@ -221,29 +221,29 @@ export default function DashboardClient() {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           <Link
             href="/histori"
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50"
           >
             <History className="h-3.5 w-3.5" />
-            Histori Perubahan
+            Histori
           </Link>
           <button
             onClick={fetchStats}
             disabled={loading || triggeringSlug !== null}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {loading ? "Membaca Cloud..." : "Baca Cloud"}
+            {loading ? "Memuat..." : "Baca Cloud"}
           </button>
           {cloudEnabled && (
             <button
               onClick={() => runCloudTrigger("all")}
               disabled={triggeringSlug !== null}
-              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white active:bg-slate-800 hover:bg-slate-800 disabled:opacity-50 sm:col-span-1"
             >
-              <Cloud className="h-3.5 w-3.5" />
+              <Cloud className="h-4 w-4" />
               Trigger Cloud Semua
             </button>
           )}
@@ -395,7 +395,7 @@ export default function DashboardClient() {
               <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
                 <Link
                   href={`/wilayah/${r.slug}`}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50"
                 >
                   <MapPin className="h-3.5 w-3.5" />
                   Detail &amp; Peta
@@ -407,7 +407,7 @@ export default function DashboardClient() {
                       : runChunkedTrigger(r.slug, r.shortName)
                   }
                   disabled={triggeringSlug !== null}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white active:bg-blue-700 hover:bg-blue-700 disabled:opacity-50"
                 >
                   <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? "animate-spin" : ""}`} />
                   {isBusy ? "Proses..." : "Trigger Update"}

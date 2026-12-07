@@ -225,53 +225,53 @@ export default function RegionClient({
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
       {/* Top nav + region switcher */}
-      <div className="mb-4 flex items-center justify-between gap-3">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <Link
           href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
           Semua Wilayah
         </Link>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
           <button
             onClick={fetchFromCloud}
             disabled={!configured || syncingCloud || running}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 disabled:opacity-50 sm:px-3"
           >
-            <Cloud className={`h-3.5 w-3.5 ${syncingCloud ? "animate-pulse text-blue-600" : ""}`} />
-            {syncingCloud ? "Membaca Cloud..." : "Baca Cloud"}
+            <Cloud className={`h-3.5 w-3.5 shrink-0 ${syncingCloud ? "animate-pulse text-blue-600" : ""}`} />
+            <span className="truncate">{syncingCloud ? "Memuat..." : "Baca Cloud"}</span>
           </button>
           <a
             href={`/api/export?region=${region.slug}&filter=${tab}&date=${dateFilter}`}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 sm:px-3"
           >
-            <Download className="h-3.5 w-3.5" />
-            Download CSV
+            <Download className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">CSV</span>
           </a>
           <button
             onClick={handleTriggerRegion}
             disabled={!configured || running}
-            className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white active:bg-slate-800 hover:bg-slate-800 disabled:opacity-50 sm:px-3"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${running ? "animate-spin" : ""}`} />
-            {running ? "Memproses..." : "Trigger Update"}
+            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${running ? "animate-spin" : ""}`} />
+            <span className="truncate">{running ? "Proses..." : "Trigger"}</span>
           </button>
         </div>
       </div>
 
       {/* Horizontal region pills */}
-      <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
+      <div className="no-scrollbar mb-5 flex snap-x snap-mandatory gap-2 overflow-x-auto pb-1">
         {REGIONS.map((r) => {
           const active = r.slug === region.slug;
           return (
             <Link
               key={r.slug}
               href={`/wilayah/${r.slug}`}
-              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex min-h-[38px] shrink-0 snap-start items-center rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                 active
                   ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                  : "border border-slate-200 bg-white text-slate-600 active:bg-slate-100 hover:bg-slate-100"
               }`}
             >
               {r.shortName}
@@ -323,24 +323,24 @@ export default function RegionClient({
       </div>
 
       {/* Controls: Tabs + View toggle + Filters */}
-      <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-1.5">
+      <div className="mb-4 flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3.5 sm:p-4">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap">
             {(
               [
                 ["active", `Aktif (${stats.active})`],
                 ["delivered", `DELIVERED (${stats.delivered})`],
-                ["transit", `Dalam Proses (${stats.transit})`],
-                ["all", `Semua NPSN (${stats.total})`],
+                ["transit", `Proses (${stats.transit})`],
+                ["all", `Semua (${stats.total})`],
               ] as Array<[StatusTab, string]>
             ).map(([key, label]) => (
               <button
                 key={key}
                 onClick={() => setTab(key)}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                className={`min-h-[38px] rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                   tab === key
                     ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    : "bg-slate-100 text-slate-600 active:bg-slate-200 hover:bg-slate-200"
                 }`}
               >
                 {label}
@@ -348,10 +348,10 @@ export default function RegionClient({
             ))}
           </div>
 
-          <div className="inline-flex rounded-md border border-slate-200 p-0.5">
+          <div className="grid grid-cols-2 rounded-lg border border-slate-200 p-0.5 sm:inline-flex">
             <button
               onClick={() => setViewMode("list")}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold ${
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
                 viewMode === "list" ? "bg-slate-900 text-white" : "text-slate-600"
               }`}
             >
@@ -360,7 +360,7 @@ export default function RegionClient({
             </button>
             <button
               onClick={() => setViewMode("map")}
-              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-semibold ${
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold ${
                 viewMode === "map" ? "bg-slate-900 text-white" : "text-slate-600"
               }`}
             >
@@ -372,19 +372,19 @@ export default function RegionClient({
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-5">
           <div className="relative sm:col-span-2">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Cari nama sekolah, NPSN, no. resi, atau lokasi..."
-              className="w-full rounded-md border border-slate-200 py-2 pl-9 pr-3 text-xs focus:border-slate-400 focus:outline-none"
+              placeholder="Cari nama sekolah, NPSN, resi, lokasi..."
+              className="min-h-[42px] w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-base focus:border-slate-400 focus:outline-none sm:min-h-[36px] sm:text-xs"
             />
           </div>
           <select
             value={kecFilter}
             onChange={(e) => setKecFilter(e.target.value)}
-            className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-slate-400 focus:outline-none"
+            className="min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-slate-400 focus:outline-none sm:min-h-[36px] sm:text-xs"
           >
             <option value="ALL">Semua Kecamatan ({kecamatans.length})</option>
             {kecamatans.map((k) => (
@@ -396,7 +396,7 @@ export default function RegionClient({
           <select
             value={bentukFilter}
             onChange={(e) => setBentukFilter(e.target.value)}
-            className="rounded-md border border-slate-200 bg-white px-3 py-2 text-xs focus:border-slate-400 focus:outline-none"
+            className="min-h-[42px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-slate-400 focus:outline-none sm:min-h-[36px] sm:text-xs"
           >
             <option value="ALL">Semua Jenjang</option>
             {bentuks.map((b) => (
@@ -406,12 +406,12 @@ export default function RegionClient({
             ))}
           </select>
           <div className="relative">
-            <Calendar className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Calendar className="pointer-events-none absolute left-2.5 top-3 h-4 w-4 text-slate-400 sm:top-2.5 sm:h-3.5 sm:w-3.5" />
             <select
               value={dateFilter}
               onChange={(e) => setDateFilter(e.target.value)}
               aria-label="Filter Tanggal Update"
-              className="w-full rounded-md border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs focus:border-slate-400 focus:outline-none"
+              className="min-h-[42px] w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-sm focus:border-slate-400 focus:outline-none sm:min-h-[36px] sm:text-xs"
             >
               <option value="ALL">Semua Tanggal ({availableDates.length})</option>
               {availableDates.map(([d, cnt]) => (
