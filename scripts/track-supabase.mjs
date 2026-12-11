@@ -33,6 +33,25 @@ async function main() {
   }
 
   console.log(`Pending non-delivered schools to check (${targetRegion}): ${pending.length}`);
+  const startedIso = new Date().toISOString();
+  let jobId = null;
+  try {
+    const { data: jobRow } = await sb
+      .from("tracking_jobs")
+      .insert({
+        region_slug: targetRegion,
+        status: "running",
+        total_pending: pending.length,
+        message: `Memulai tracking cloud (${targetRegion})`,
+        started_at: startedIso,
+      })
+      .select("id")
+      .single();
+    jobId = jobRow?.id ?? null;
+  } catch {
+    // Non-fatal
+  }
+
   const prevByNpsn = new Map(pending.map((r) => [r.npsn, r]));
   const npsnToRegion = Object.fromEntries(pending.map((r) => [r.npsn, r.region_slug]));
   const foundByResi = new Map();
@@ -166,6 +185,33 @@ async function main() {
       await sb.from("tracking_changes").insert(changesPayload.slice(i, i + 300));
     }
     console.log(`Logged ${changesPayload.length} changes to tracking_changes.`);
+
+    if (jobId) {
+      const delivCount = changesPayload.filter((c) => c.change_type === "DELIVERED").length;
+      await sb
+        .from("tracking_jobs")
+        .update({
+          status: "completed",
+          processed_count: pending.length,
+          found_count: foundList.length,
+          newly_delivered: delivCount,
+          message: `Selesai (${targetRegion}): ${byNpsn.size} sekolah aktif terupdate, ${changesPayload.length} perubahan dicatat`,
+          finished_at: new Date().toISOString(),
+        })
+        .eq("id", jobId);
+    }
+  } else if (jobId) {
+    await sb
+      .from("tracking_jobs")
+      .update({
+        status: "completed",
+        processed_count: pending.length,
+        found_count: 0,
+        newly_delivered: 0,
+        message: `Selesai (${targetRegion}): tidak ada resi baru/perubahan`,
+        finished_at: new Date().toISOString(),
+      })
+      .eq("id", jobId);
   }
   console.log("Selesai update Supabase!");
 }

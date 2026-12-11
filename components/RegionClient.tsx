@@ -6,10 +6,13 @@ import {
   ArrowLeft,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Cloud,
   Download,
   ExternalLink,
+  History,
   List,
   Map as MapIcon,
   RefreshCw,
@@ -27,6 +30,28 @@ interface Props {
 
 type StatusTab = "active" | "delivered" | "transit" | "all";
 
+interface RegionJob {
+  id: string;
+  region_slug: string;
+  status: string;
+  message: string;
+  started_at: string;
+  finished_at: string | null;
+}
+
+interface RegionChange {
+  id: string;
+  npsn: string;
+  nama_sekolah: string;
+  kecamatan: string;
+  change_type: string;
+  jumlah_unit: number;
+  old_status: string;
+  new_status: string;
+  new_lokasi: string;
+  created_at: string;
+}
+
 export default function RegionClient({
   region,
   initialSchools,
@@ -42,6 +67,10 @@ export default function RegionClient({
   const [lastSyncTime, setLastSyncTime] = useState<string>("");
   const [syncingCloud, setSyncingCloud] = useState(false);
 
+  const [lastJob, setLastJob] = useState<RegionJob | null>(null);
+  const [recentChanges, setRecentChanges] = useState<RegionChange[]>([]);
+  const [showChanges, setShowChanges] = useState(false);
+
   const [tab, setTab] = useState<StatusTab>("active");
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [kecFilter, setKecFilter] = useState<string>("ALL");
@@ -53,6 +82,23 @@ export default function RegionClient({
   const [progressText, setProgressText] = useState("");
   const [progressPct, setProgressPct] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
+
+  const fetchRegionHistory = useCallback(async () => {
+    if (!configured) return;
+    try {
+      const res = await fetch(`/api/changes?region=${region.slug}&limit=15`, { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.jobs) && data.jobs.length > 0) {
+        setLastJob(data.jobs[0]);
+      }
+      if (Array.isArray(data.changes)) {
+        setRecentChanges(data.changes);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [configured, region.slug]);
 
   const fetchFromCloud = useCallback(async () => {
     if (!configured) return;
@@ -76,12 +122,17 @@ export default function RegionClient({
       } catch {
         // Ignore storage quota errors
       }
+      fetchRegionHistory();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Gagal membaca cloud");
     } finally {
       setSyncingCloud(false);
     }
-  }, [configured, region.slug, cacheKey]);
+  }, [configured, region.slug, cacheKey, fetchRegionHistory]);
+
+  useEffect(() => {
+    fetchRegionHistory();
+  }, [fetchRegionHistory]);
 
   useEffect(() => {
     // 1. Browser baca cache lokal dulu jika tersedia
@@ -302,6 +353,78 @@ export default function RegionClient({
           (tetap tampil &amp; dilewati saat cek ulang) ·{" "}
           <span className="font-semibold text-blue-700">{stats.transit} dalam proses</span>
         </p>
+
+        {/* Info Trigger Terakhir + Ringkasan Perubahan Wilayah */}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+          <div>
+            <span className="font-semibold text-slate-800">Trigger Terakhir:</span>{" "}
+            {lastJob ? (
+              <>
+                <span className="tabular-nums">
+                  {new Date(lastJob.finished_at || lastJob.started_at).toLocaleString("id-ID")}
+                </span>{" "}
+                ·{" "}
+                <span
+                  className={`font-semibold ${
+                    lastJob.status === "completed"
+                      ? "text-emerald-700"
+                      : lastJob.status === "running"
+                      ? "text-blue-700"
+                      : "text-amber-700"
+                  }`}
+                >
+                  {lastJob.status === "completed"
+                    ? "Selesai"
+                    : lastJob.status === "running"
+                    ? "Sedang Berjalan"
+                    : "Dikirim ke Cloud"}
+                </span>
+                {lastJob.message ? ` (${lastJob.message})` : ""}
+              </>
+            ) : (
+              <span>Belum ada riwayat trigger</span>
+            )}
+          </div>
+          <div className="flex items-center gap-3">
+            {recentChanges.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowChanges((v) => !v)}
+                className="inline-flex items-center gap-1 font-semibold text-blue-600 hover:underline"
+              >
+                <History className="h-3.5 w-3.5" />
+                {recentChanges.length} Perubahan Terbaru
+                {showChanges ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+            )}
+            <Link href="/histori" className="font-semibold text-slate-700 hover:underline">
+              Histori &rarr;
+            </Link>
+          </div>
+        </div>
+
+        {showChanges && recentChanges.length > 0 && (
+          <div className="mt-2 max-h-56 overflow-y-auto rounded-md border border-slate-200 bg-white p-2.5 text-xs">
+            <div className="divide-y divide-slate-100">
+              {recentChanges.map((c) => (
+                <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
+                  <div>
+                    <span className="font-semibold text-slate-900">{c.nama_sekolah}</span>{" "}
+                    <span className="text-[11px] text-slate-500">
+                      ({c.npsn} · {c.jumlah_unit} unit)
+                    </span>
+                    <div className="text-[11px] text-slate-600">
+                      {c.old_status || "-"} &rarr; <strong>{c.new_status}</strong> ({c.new_lokasi})
+                    </div>
+                  </div>
+                  <span className="text-[10px] tabular-nums text-slate-400">
+                    {new Date(c.created_at).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-xs text-red-800">

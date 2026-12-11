@@ -54,6 +54,18 @@ export async function POST(req: NextRequest) {
         throw new Error(`GitHub Actions dispatch gagal (${ghRes.status}): ${errText}`);
       }
 
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("tracking_jobs").insert({
+          region_slug: region,
+          status: "dispatched",
+          message: `Trigger cloud dikirim ke GitHub Actions (${region})`,
+          started_at: new Date().toISOString(),
+        });
+      } catch {
+        // Non-fatal if job log fails
+      }
+
       return NextResponse.json({
         ok: true,
         mode: "cloud",
@@ -246,6 +258,24 @@ export async function POST(req: NextRequest) {
 
     const nextCursor = cursor + npsnSlice.length;
     const done = nextCursor >= totalPending;
+
+    if (done) {
+      try {
+        await supabase.from("tracking_jobs").insert({
+          region_slug: region,
+          status: "completed",
+          total_pending: totalPending,
+          processed_count: nextCursor,
+          found_count: dedupShipments.size,
+          newly_delivered: newlyDelivered,
+          message: `Selesai cek ${nextCursor} sekolah belum delivered (${changesPayload.length} perubahan dicatat)`,
+          started_at: nowIso,
+          finished_at: new Date().toISOString(),
+        });
+      } catch {
+        // Non-fatal
+      }
+    }
 
     return NextResponse.json({
       ok: true,
