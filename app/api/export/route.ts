@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
       "npsn,nama_sekolah,bentuk,status_sekolah,kecamatan,alamat,lintang,bujur,google_maps,jumlah_resi,daftar_resi,tanggal_order,waktu_terakhir,status_terakhir,lokasi_terakhir,is_delivered"
     )
     .eq("region_slug", region)
+    .eq("is_kemendikbud", true)
     .order("kecamatan", { ascending: true })
     .order("nama_sekolah", { ascending: true })
     .limit(5000);

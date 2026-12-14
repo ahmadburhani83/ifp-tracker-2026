@@ -21,6 +21,7 @@ async function main() {
       .select(
         "npsn, region_slug, region_name, nama_sekolah, kecamatan, daftar_resi, has_shipment, is_delivered, status_terakhir, lokasi_terakhir, jumlah_resi"
       )
+      .eq("is_kemendikbud", true)
       .eq("is_delivered", false)
       .order("npsn", { ascending: true })
       .range(from, from + 999);

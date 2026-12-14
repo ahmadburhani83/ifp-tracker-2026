@@ -205,7 +205,7 @@ export default function DashboardClient() {
             Monitoring Pengiriman IFP Smartboard 2026
           </h1>
           <p className="mt-1 text-sm text-slate-600">
-            Data SarTrans &amp; Kemendikdasmen · 7 Kabupaten/Kota Jawa Timur · Sekolah{" "}
+            Data SarTrans &amp; Kemendikdasmen · 7 Kabupaten/Kota Jawa Timur (Khusus Kemendikbud) · Sekolah{" "}
             <span className="font-semibold text-green-700">DELIVERED</span> tetap tampil &amp;
             otomatis dilewati saat re-tracking
           </p>

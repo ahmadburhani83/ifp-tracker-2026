@@ -87,6 +87,7 @@ export async function POST(req: NextRequest) {
         { count: "exact" }
       )
       .eq("region_slug", region)
+      .eq("is_kemendikbud", true)
       .eq("is_delivered", false)
       .order("npsn", { ascending: true })
       .range(cursor, cursor + CHUNK_NPSN_SIZE - 1);

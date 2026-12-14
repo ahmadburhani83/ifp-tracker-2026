@@ -15,6 +15,7 @@ create table if not exists public.schools (
   lintang double precision,
   bujur double precision,
   google_maps text default '',
+  is_kemendikbud boolean not null default true,
   is_delivered boolean not null default false,
   has_shipment boolean not null default false,
   jumlah_resi integer not null default 0,
@@ -145,6 +146,7 @@ as $$
     coalesce(sum(s.jumlah_resi) filter (where s.has_shipment and not s.is_delivered), 0)::bigint as in_transit_units,
     max(s.updated_at) as last_updated
   from public.schools s
+  where s.is_kemendikbud = true
   group by s.region_slug
   order by max(s.region_name);
 $$;
