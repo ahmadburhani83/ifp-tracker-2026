@@ -59,36 +59,33 @@ export default function MobileNav() {
             href="/"
             aria-label="Dashboard"
             title="Dashboard"
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-              isHome ? "text-slate-900" : "text-slate-600"
+            className={`flex min-h-[52px] items-center justify-center transition active:bg-slate-100 ${
+              isHome ? "text-blue-600" : "text-slate-700 hover:text-slate-900"
             }`}
           >
-            <LayoutDashboard className={`h-5 w-5 ${isHome ? "text-blue-600" : ""}`} />
-            <span>Home</span>
+            <LayoutDashboard className="h-5 w-5" />
           </Link>
 
           <Link
             href="/wilayah/kab_mojokerto"
             aria-label="Wilayah"
             title="Wilayah"
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-              isRegion ? "text-slate-900" : "text-slate-600"
+            className={`flex min-h-[52px] items-center justify-center transition active:bg-slate-100 ${
+              isRegion ? "text-blue-600" : "text-slate-700 hover:text-slate-900"
             }`}
           >
-            <MapPin className={`h-5 w-5 ${isRegion ? "text-blue-600" : ""}`} />
-            <span>Wilayah</span>
+            <MapPin className="h-5 w-5" />
           </Link>
 
           <Link
             href="/histori"
             aria-label="Histori"
             title="Histori"
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold transition ${
-              isHistori ? "text-slate-900" : "text-slate-600"
+            className={`flex min-h-[52px] items-center justify-center transition active:bg-slate-100 ${
+              isHistori ? "text-blue-600" : "text-slate-700 hover:text-slate-900"
             }`}
           >
-            <History className={`h-5 w-5 ${isHistori ? "text-blue-600" : ""}`} />
-            <span>Histori</span>
+            <History className="h-5 w-5" />
           </Link>
 
           <button
@@ -96,7 +93,7 @@ export default function MobileNav() {
             onClick={handleReadCloud}
             aria-label="Baca Cloud"
             title="Baca Cloud"
-            className="flex min-h-[54px] items-center justify-center text-slate-700 active:bg-slate-100 hover:text-blue-600"
+            className="flex min-h-[52px] items-center justify-center text-slate-700 transition active:bg-slate-100 hover:text-blue-600"
           >
             <Cloud className="h-5 w-5" />
           </button>
@@ -107,7 +104,7 @@ export default function MobileNav() {
             disabled={busy}
             aria-label="Trigger Cloud Semua"
             title="Trigger Cloud Semua"
-            className="flex min-h-[54px] items-center justify-center text-slate-900 active:bg-slate-100 hover:text-blue-600 disabled:opacity-50"
+            className="flex min-h-[52px] items-center justify-center text-slate-900 transition active:bg-slate-100 hover:text-blue-600 disabled:opacity-50"
           >
             <Play className={`h-5 w-5 ${busy ? "animate-pulse text-blue-600" : ""}`} />
           </button>
