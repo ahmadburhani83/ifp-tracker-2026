@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Cloud, History, LayoutDashboard, MapPin, Play } from "lucide-react";
+import { History, LayoutDashboard, MapPin, Play } from "lucide-react";
 import TriggerPasswordModal from "./TriggerPasswordModal";
 
 export default function MobileNav() {
@@ -15,10 +15,6 @@ export default function MobileNav() {
   const [pwOpen, setPwOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
-
-  function handleReadCloud() {
-    window.dispatchEvent(new CustomEvent("ifp:read-cloud"));
-  }
 
   async function handleTriggerAll(password: string) {
     setPwOpen(false);
@@ -54,7 +50,7 @@ export default function MobileNav() {
         className="fixed inset-x-0 bottom-0 z-50 border-t border-slate-200 bg-white/95 backdrop-blur-sm"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-5">
+        <div className="mx-auto grid max-w-3xl grid-cols-4">
           <Link
             href="/"
             aria-label="Dashboard"
@@ -87,16 +83,6 @@ export default function MobileNav() {
           >
             <History className="h-5 w-5" />
           </Link>
-
-          <button
-            type="button"
-            onClick={handleReadCloud}
-            aria-label="Baca Cloud"
-            title="Baca Cloud"
-            className="flex min-h-[52px] items-center justify-center text-slate-700 transition active:bg-slate-100 hover:text-blue-600"
-          >
-            <Cloud className="h-5 w-5" />
-          </button>
 
           <button
             type="button"
