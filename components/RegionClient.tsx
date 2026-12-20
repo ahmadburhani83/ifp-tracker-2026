@@ -15,11 +15,13 @@ import {
   History,
   List,
   Map as MapIcon,
+  Play,
   RefreshCw,
   Search,
 } from "lucide-react";
 import { REGIONS, RegionDef } from "@/lib/regions";
 import RegionMap, { SchoolRow } from "./RegionMap";
+import TriggerPasswordModal from "./TriggerPasswordModal";
 
 interface Props {
   region: RegionDef;
@@ -79,6 +81,7 @@ export default function RegionClient({
   const [query, setQuery] = useState<string>("");
 
   const [running, setRunning] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false);
   const [progressText, setProgressText] = useState("");
   const [progressPct, setProgressPct] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
@@ -133,6 +136,12 @@ export default function RegionClient({
   useEffect(() => {
     fetchRegionHistory();
   }, [fetchRegionHistory]);
+
+  useEffect(() => {
+    const onReadCloud = () => fetchFromCloud();
+    window.addEventListener("ifp:read-cloud", onReadCloud);
+    return () => window.removeEventListener("ifp:read-cloud", onReadCloud);
+  }, [fetchFromCloud]);
 
   useEffect(() => {
     // 1. Browser baca cache lokal dulu jika tersedia
@@ -214,7 +223,7 @@ export default function RegionClient({
     });
   }, [schools, tab, kecFilter, bentukFilter, dateFilter, query]);
 
-  async function handleTriggerRegion() {
+  async function handleTriggerRegion(password: string) {
     if (!configured || running) return;
     setErrorMsg("");
     setRunning(true);
@@ -228,12 +237,13 @@ export default function RegionClient({
         const res = await fetch("/api/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ region: region.slug, mode: "cloud" }),
+          body: JSON.stringify({ region: region.slug, mode: "cloud", password }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal memicu GitHub Actions");
         setProgressPct(100);
         setProgressText(data.message || "Job berjalan di GitHub Actions.");
+        fetchRegionHistory();
         return;
       }
 
@@ -246,7 +256,7 @@ export default function RegionClient({
         const res = await fetch("/api/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ region: region.slug, mode: "chunk", cursor }),
+          body: JSON.stringify({ region: region.slug, mode: "chunk", cursor, password }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Gagal memproses batch");
@@ -275,38 +285,45 @@ export default function RegionClient({
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* Top nav + region switcher */}
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Top nav + icon-only action buttons */}
+      <div className="mb-4 flex items-center justify-between gap-3">
         <Link
           href="/"
-          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900"
+          className="inline-flex min-h-[36px] items-center gap-1.5 text-sm font-semibold text-slate-800 hover:text-slate-950"
         >
           <ArrowLeft className="h-4 w-4" />
           Semua Wilayah
         </Link>
-        <div className="grid grid-cols-3 gap-2 sm:flex sm:items-center">
+        <div className="flex items-center gap-2">
           <button
             onClick={fetchFromCloud}
             disabled={!configured || syncingCloud || running}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 disabled:opacity-50 sm:px-3"
+            aria-label="Baca Cloud"
+            title="Baca Cloud"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 active:bg-slate-100 hover:bg-slate-50 disabled:opacity-50"
           >
-            <Cloud className={`h-3.5 w-3.5 shrink-0 ${syncingCloud ? "animate-pulse text-blue-600" : ""}`} />
-            <span className="truncate">{syncingCloud ? "Memuat..." : "Baca Cloud"}</span>
+            <Cloud className={`h-4 w-4 ${syncingCloud ? "animate-pulse text-blue-600" : ""}`} />
           </button>
           <a
             href={`/api/export?region=${region.slug}&filter=${tab}&date=${dateFilter}`}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 sm:px-3"
+            aria-label="Download CSV"
+            title="Download CSV"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 active:bg-slate-100 hover:bg-slate-50"
           >
-            <Download className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">CSV</span>
+            <Download className="h-4 w-4" />
           </a>
           <button
-            onClick={handleTriggerRegion}
+            onClick={() => setPwOpen(true)}
             disabled={!configured || running}
-            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white active:bg-slate-800 hover:bg-slate-800 disabled:opacity-50 sm:px-3"
+            aria-label="Trigger Update"
+            title="Trigger Update"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-slate-900 text-white active:bg-slate-800 hover:bg-slate-800 disabled:opacity-50"
           >
-            <RefreshCw className={`h-3.5 w-3.5 shrink-0 ${running ? "animate-spin" : ""}`} />
-            <span className="truncate">{running ? "Proses..." : "Trigger"}</span>
+            {running ? (
+              <RefreshCw className="h-4 w-4 animate-spin" />
+            ) : (
+              <Play className="h-4 w-4" />
+            )}
           </button>
         </div>
       </div>
@@ -585,15 +602,16 @@ export default function RegionClient({
                 </div>
 
                 {s.has_shipment && (
-                  <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                  <div className="mt-2 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-800">
                     <div>
-                      <span className="font-medium">Status:</span> {s.status_terakhir}
+                      <span className="font-semibold">Status:</span> {s.status_terakhir}
                     </div>
                     <div>
-                      <span className="font-medium">Posisi:</span> {s.lokasi_terakhir} ({s.waktu_terakhir})
+                      <span className="font-semibold">Posisi:</span> {s.lokasi_terakhir} (
+                      <span className="font-medium tabular-nums text-slate-900">{s.waktu_terakhir}</span>)
                     </div>
                     <div className="truncate">
-                      <span className="font-medium">Resi ({s.jumlah_resi}):</span> {s.daftar_resi}
+                      <span className="font-semibold">Resi ({s.jumlah_resi}):</span> {s.daftar_resi}
                     </div>
                   </div>
                 )}
@@ -655,11 +673,11 @@ export default function RegionClient({
                         <span className="text-slate-400">Belum ada data</span>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-slate-600">
+                    <td className="px-3 py-2.5 text-slate-800">
                       {s.has_shipment ? (
                         <>
                           <div>{s.lokasi_terakhir}</div>
-                          <div className="text-[11px] text-slate-400 tabular-nums">{s.waktu_terakhir}</div>
+                          <div className="text-[11px] font-medium tabular-nums text-slate-700">{s.waktu_terakhir}</div>
                         </>
                       ) : (
                         "-"
@@ -684,13 +702,23 @@ export default function RegionClient({
               </tbody>
             </table>
             {filtered.length > 500 && (
-              <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-500">
+              <div className="border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-700">
                 Menampilkan 500 dari {filtered.length} sekolah. Gunakan pencarian/filter atau Download CSV untuk melihat semua.
               </div>
             )}
           </div>
         </>
       )}
+
+      <TriggerPasswordModal
+        open={pwOpen}
+        title={`Masukkan password untuk menjalankan Trigger Update ${region.name}:`}
+        onClose={() => setPwOpen(false)}
+        onConfirm={(password) => {
+          setPwOpen(false);
+          handleTriggerRegion(password);
+        }}
+      />
     </div>
   );
 }

@@ -19,6 +19,15 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
+    const password = String(body.password ?? "");
+    const expectedPassword = process.env.TRIGGER_PASSWORD || "1fp2026";
+    if (password !== expectedPassword) {
+      return NextResponse.json(
+        { error: "Password trigger salah." },
+        { status: 401 }
+      );
+    }
+
     const region = String(body.region ?? "");
     const mode = String(body.mode ?? "chunk");
     const cursor = Math.max(0, Number(body.cursor ?? 0));

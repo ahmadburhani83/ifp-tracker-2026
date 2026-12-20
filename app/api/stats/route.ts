@@ -4,6 +4,15 @@ import { getPublicSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+export interface DateBucketStat {
+  activeSchools: number;
+  deliveredSchools: number;
+  inProgressSchools: number;
+  totalResi: number;
+  deliveredUnits: number;
+  inProgressUnits: number;
+}
+
 export async function GET() {
   const cloudTriggerEnabled = Boolean(
     process.env.GITHUB_TOKEN && process.env.GITHUB_REPO
@@ -13,6 +22,8 @@ export async function GET() {
     return NextResponse.json({
       configured: false,
       cloudTriggerEnabled,
+      dates: [],
+      byDate: {},
       regions: REGIONS.map((r) => ({
         slug: r.slug,
         name: r.name,
@@ -57,9 +68,58 @@ export async function GET() {
       };
     });
 
+    // Fetch active Kemendikbud schools to compute per-date breakdown for region cards
+    const byDate: Record<string, Record<string, DateBucketStat>> = {};
+    const dateSet = new Set<string>();
+
+    for (let from = 0; from < 15000; from += 1000) {
+      const { data: activeRows, error: activeErr } = await sb
+        .from("schools")
+        .select("region_slug, is_delivered, jumlah_resi, waktu_terakhir")
+        .eq("is_kemendikbud", true)
+        .eq("has_shipment", true)
+        .range(from, from + 999);
+
+      if (activeErr || !activeRows || activeRows.length === 0) break;
+
+      for (const row of activeRows) {
+        const dt = String(row.waktu_terakhir || "").slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
+        dateSet.add(dt);
+        if (!byDate[dt]) byDate[dt] = {};
+        if (!byDate[dt][row.region_slug]) {
+          byDate[dt][row.region_slug] = {
+            activeSchools: 0,
+            deliveredSchools: 0,
+            inProgressSchools: 0,
+            totalResi: 0,
+            deliveredUnits: 0,
+            inProgressUnits: 0,
+          };
+        }
+        const bucket = byDate[dt][row.region_slug];
+        const units = Number(row.jumlah_resi || 0);
+        bucket.activeSchools += 1;
+        bucket.totalResi += units;
+        if (row.is_delivered) {
+          bucket.deliveredSchools += 1;
+          bucket.deliveredUnits += units;
+        } else {
+          bucket.inProgressSchools += 1;
+          bucket.inProgressUnits += units;
+        }
+      }
+
+      if (activeRows.length < 1000) break;
+    }
+
+    const dates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
+
     return NextResponse.json({
       configured: true,
       cloudTriggerEnabled,
+      dates,
+      byDate,
       regions,
     });
   } catch (err) {

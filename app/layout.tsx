@@ -27,7 +27,7 @@ export default function RootLayout({
   return (
     <html lang="id">
       <body
-        className={`${inter.className} min-h-screen bg-slate-50 pb-16 text-slate-900 antialiased md:pb-0`}
+        className={`${inter.className} min-h-screen bg-slate-50 pb-20 text-slate-900 antialiased`}
       >
         {children}
         <MobileNav />

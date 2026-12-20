@@ -3,14 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  Calendar,
   CheckCircle2,
   ChevronRight,
-  Cloud,
-  History,
   MapPin,
+  Play,
   RefreshCw,
   Truck,
 } from "lucide-react";
+import TriggerPasswordModal from "./TriggerPasswordModal";
 
 export interface RegionStat {
   slug: string;
@@ -27,10 +28,23 @@ export interface RegionStat {
   lastUpdated: string | null;
 }
 
-const CACHE_KEY = "ifp_cache_stats_v1";
+interface DateBucketStat {
+  activeSchools: number;
+  deliveredSchools: number;
+  inProgressSchools: number;
+  totalResi: number;
+  deliveredUnits: number;
+  inProgressUnits: number;
+}
+
+const CACHE_KEY = "ifp_cache_stats_v2";
 
 export default function DashboardClient() {
   const [regions, setRegions] = useState<RegionStat[]>([]);
+  const [dates, setDates] = useState<string[]>([]);
+  const [byDate, setByDate] = useState<Record<string, Record<string, DateBucketStat>>>({});
+  const [cardDates, setCardDates] = useState<Record<string, string>>({});
+
   const [cloudEnabled, setCloudEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dataSource, setDataSource] = useState<"cache" | "cloud" | "none">("none");
@@ -38,6 +52,11 @@ export default function DashboardClient() {
   const [error, setError] = useState<string | null>(null);
   const [triggeringSlug, setTriggeringSlug] = useState<string | null>(null);
   const [progressText, setProgressText] = useState<string>("");
+
+  const [pendingTrigger, setPendingTrigger] = useState<{
+    slug: string;
+    name: string;
+  } | null>(null);
 
   const fetchStats = useCallback(async () => {
     setLoading(true);
@@ -47,6 +66,8 @@ export default function DashboardClient() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Gagal memuat statistik");
       const nextRegions = data.regions || [];
+      const nextDates = data.dates || [];
+      const nextByDate = data.byDate || {};
       const nextCloud = Boolean(data.cloudTriggerEnabled);
       const nowStr = new Date().toLocaleTimeString("id-ID", {
         hour: "2-digit",
@@ -55,6 +76,8 @@ export default function DashboardClient() {
       });
 
       setRegions(nextRegions);
+      setDates(nextDates);
+      setByDate(nextByDate);
       setCloudEnabled(nextCloud);
       setDataSource("cloud");
       setLastSyncTime(nowStr);
@@ -64,6 +87,8 @@ export default function DashboardClient() {
           CACHE_KEY,
           JSON.stringify({
             regions: nextRegions,
+            dates: nextDates,
+            byDate: nextByDate,
             cloudTriggerEnabled: nextCloud,
             savedAt: nowStr,
           })
@@ -79,13 +104,14 @@ export default function DashboardClient() {
   }, []);
 
   useEffect(() => {
-    // 1. Browser baca cache lokal terlebih dahulu (instan)
     try {
       const raw = localStorage.getItem(CACHE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.regions) && parsed.regions.length > 0) {
           setRegions(parsed.regions);
+          setDates(parsed.dates || []);
+          setByDate(parsed.byDate || {});
           setCloudEnabled(Boolean(parsed.cloudTriggerEnabled));
           setDataSource("cache");
           setLastSyncTime(parsed.savedAt || "");
@@ -95,21 +121,30 @@ export default function DashboardClient() {
     } catch {
       // Ignore corrupt cache
     }
-    // 2. Sinkron otomatis ke cloud di latar belakang
     fetchStats();
   }, [fetchStats]);
 
-  async function runChunkedTrigger(slug: string, name: string) {
+  useEffect(() => {
+    const onReadCloud = () => fetchStats();
+    window.addEventListener("ifp:read-cloud", onReadCloud);
+    return () => window.removeEventListener("ifp:read-cloud", onReadCloud);
+  }, [fetchStats]);
+
+  async function runChunkedTrigger(slug: string, name: string, password: string) {
     setTriggeringSlug(slug);
     setError(null);
 
     let wakeLock: { release?: () => Promise<void> } | null = null;
     try {
       if ("wakeLock" in navigator) {
-        wakeLock = await (navigator as Navigator & { wakeLock: { request: (t: string) => Promise<{ release: () => Promise<void> }> } }).wakeLock.request("screen");
+        wakeLock = await (
+          navigator as Navigator & {
+            wakeLock: { request: (t: string) => Promise<{ release: () => Promise<void> }> };
+          }
+        ).wakeLock.request("screen");
       }
     } catch {
-      // Ignore if wakeLock is unsupported
+      // Ignore
     }
 
     try {
@@ -125,7 +160,7 @@ export default function DashboardClient() {
         const res = await fetch("/api/trigger", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ region: slug, mode: "chunk", cursor }),
+          body: JSON.stringify({ region: slug, mode: "chunk", cursor, password }),
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Trigger gagal");
@@ -155,14 +190,14 @@ export default function DashboardClient() {
     }
   }
 
-  async function runCloudTrigger(region: string) {
+  async function runCloudTrigger(region: string, password: string) {
     setTriggeringSlug(region);
     setError(null);
     try {
       const res = await fetch("/api/trigger", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ region, mode: "cloud" }),
+        body: JSON.stringify({ region, mode: "cloud", password }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Cloud trigger gagal");
@@ -198,56 +233,29 @@ export default function DashboardClient() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <header className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+    <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+      <header className="mb-5 border-b border-slate-200 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
-            Monitoring Pengiriman IFP Smartboard 2026
+            Monitoring IFP Smartboard 2026
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Data SarTrans &amp; Kemendikdasmen · 7 Kabupaten/Kota Jawa Timur (Khusus Kemendikbud) · Sekolah{" "}
-            <span className="font-semibold text-green-700">DELIVERED</span> tetap tampil &amp;
-            otomatis dilewati saat re-tracking
-          </p>
           {dataSource !== "none" && (
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-medium text-slate-600">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-800">
               <span
                 className={`h-2 w-2 rounded-full ${
                   dataSource === "cloud" ? "bg-emerald-500" : "bg-amber-500"
                 }`}
               />
-              {dataSource === "cloud" ? "Data Cloud Supabase" : "Cache Lokal Browser"}
+              {dataSource === "cloud" ? "Cloud Supabase" : "Cache Lokal"}
               {lastSyncTime ? ` · ${lastSyncTime}` : ""}
             </div>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Link
-            href="/histori"
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50"
-          >
-            <History className="h-3.5 w-3.5" />
-            Histori
-          </Link>
-          <button
-            onClick={fetchStats}
-            disabled={loading || triggeringSlug !== null}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-            {loading ? "Memuat..." : "Baca Cloud"}
-          </button>
-          {cloudEnabled && (
-            <button
-              onClick={() => runCloudTrigger("all")}
-              disabled={triggeringSlug !== null}
-              className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white active:bg-slate-800 hover:bg-slate-800 disabled:opacity-50 sm:col-span-1"
-            >
-              <Cloud className="h-4 w-4" />
-              Trigger Cloud Semua
-            </button>
-          )}
-        </div>
+        <p className="mt-1 text-xs text-slate-700 sm:text-sm">
+          7 Kabupaten/Kota Jawa Timur (Khusus Kemendikbud) · Sekolah{" "}
+          <span className="font-semibold text-green-700">DELIVERED</span> tetap tampil &amp;
+          otomatis dilewati saat re-tracking
+        </p>
       </header>
 
       {error && (
@@ -265,42 +273,43 @@ export default function DashboardClient() {
       {/* KPI Summary */}
       <section className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-          <div className="text-xs font-medium text-slate-500">Total NPSN</div>
+          <div className="text-xs font-medium text-slate-700">Total NPSN</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">
             {totals.totalSchools.toLocaleString("id-ID")}
           </div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-          <div className="text-xs font-medium text-slate-500">Sekolah Aktif</div>
+          <div className="text-xs font-medium text-slate-700">Sekolah Aktif</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">
             {totals.activeSchools.toLocaleString("id-ID")}
           </div>
         </div>
         <div className="rounded-lg border border-green-200 bg-green-50/50 p-3.5">
-          <div className="text-xs font-medium text-green-700">Sudah DELIVERED</div>
-          <div className="mt-1 text-xl font-bold tabular-nums text-green-700">
+          <div className="text-xs font-medium text-green-800">Sudah DELIVERED</div>
+          <div className="mt-1 text-xl font-bold tabular-nums text-green-800">
             {totals.deliveredSchools.toLocaleString("id-ID")}
           </div>
-          <div className="mt-0.5 text-[11px] font-medium tabular-nums text-green-700/80">
+          <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-green-800">
             {totals.deliveredUnits.toLocaleString("id-ID")} unit
           </div>
         </div>
         <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3.5">
-          <div className="text-xs font-medium text-blue-700">Dalam Proses</div>
-          <div className="mt-1 text-xl font-bold tabular-nums text-blue-700">
+          <div className="text-xs font-medium text-blue-800">Dalam Proses</div>
+          <div className="mt-1 text-xl font-bold tabular-nums text-blue-800">
             {totals.inProgressSchools.toLocaleString("id-ID")}
           </div>
-          <div className="mt-0.5 text-[11px] font-medium tabular-nums text-blue-700/80">
+          <div className="mt-0.5 text-[11px] font-semibold tabular-nums text-blue-800">
             {totals.inProgressUnits.toLocaleString("id-ID")} unit
           </div>
         </div>
         <div className="col-span-2 rounded-lg border border-slate-200 bg-white p-3.5 sm:col-span-1">
-          <div className="text-xs font-medium text-slate-500">Total Unit IFP</div>
+          <div className="text-xs font-medium text-slate-700">Total Unit IFP</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">
             {totals.totalResi.toLocaleString("id-ID")}
           </div>
-          <div className="mt-0.5 text-[11px] tabular-nums text-slate-500">
-            {totals.deliveredUnits.toLocaleString("id-ID")} terkirim · {totals.inProgressUnits.toLocaleString("id-ID")} proses
+          <div className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-700">
+            {totals.deliveredUnits.toLocaleString("id-ID")} terkirim ·{" "}
+            {totals.inProgressUnits.toLocaleString("id-ID")} proses
           </div>
         </div>
       </section>
@@ -308,10 +317,17 @@ export default function DashboardClient() {
       {/* Region Cards */}
       <section className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {regions.map((r) => {
-          const pct =
-            r.activeSchools > 0
-              ? Math.round((r.deliveredSchools / r.activeSchools) * 100)
-              : 0;
+          const selectedDate = cardDates[r.slug] || "ALL";
+          const bucket = selectedDate !== "ALL" ? byDate[selectedDate]?.[r.slug] : null;
+
+          const activeCount = selectedDate === "ALL" ? r.activeSchools : bucket?.activeSchools ?? 0;
+          const delivCount = selectedDate === "ALL" ? r.deliveredSchools : bucket?.deliveredSchools ?? 0;
+          const procCount = selectedDate === "ALL" ? r.inProgressSchools : bucket?.inProgressSchools ?? 0;
+          const totalUnit = selectedDate === "ALL" ? r.totalResi : bucket?.totalResi ?? 0;
+          const delivUnit = selectedDate === "ALL" ? r.deliveredUnits : bucket?.deliveredUnits ?? 0;
+          const procUnit = selectedDate === "ALL" ? r.inProgressUnits : bucket?.inProgressUnits ?? 0;
+
+          const pct = activeCount > 0 ? Math.round((delivCount / activeCount) * 100) : 0;
           const isBusy = triggeringSlug === r.slug;
 
           return (
@@ -328,60 +344,80 @@ export default function DashboardClient() {
                     >
                       {r.name}
                     </Link>
-                    <p className="text-xs text-slate-500 tabular-nums">
-                      {r.totalSchools.toLocaleString("id-ID")} NPSN terdaftar ·{" "}
+                    <p className="text-xs font-medium tabular-nums text-slate-700">
+                      {r.totalSchools.toLocaleString("id-ID")} NPSN ·{" "}
                       {r.pendingCheckSchools.toLocaleString("id-ID")} dicek ulang
                     </p>
                   </div>
                   <Link
                     href={`/wilayah/${r.slug}`}
-                    className="inline-flex items-center rounded-md border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50"
+                    className="inline-flex items-center rounded-md border border-slate-200 p-1.5 text-slate-700 hover:bg-slate-50"
                     aria-label={`Buka ${r.name}`}
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Link>
                 </div>
 
-                <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                {/* Filter Tanggal per Kartu Kabupaten */}
+                <div className="relative mt-3">
+                  <Calendar className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-600" />
+                  <select
+                    value={selectedDate}
+                    onChange={(e) =>
+                      setCardDates((prev) => ({ ...prev, [r.slug]: e.target.value }))
+                    }
+                    aria-label={`Filter tanggal ${r.name}`}
+                    className="min-h-[36px] w-full rounded-md border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-2 text-xs font-medium text-slate-800 focus:border-slate-500 focus:outline-none"
+                  >
+                    <option value="ALL">Semua Tanggal</option>
+                    {dates.map((d) => (
+                      <option key={d} value={d}>
+                        {d} ({byDate[d]?.[r.slug]?.activeSchools ?? 0} sekolah)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   <div className="rounded bg-slate-50 px-2 py-2">
-                    <div className="text-[11px] text-slate-500">Aktif</div>
+                    <div className="text-[11px] font-medium text-slate-700">Aktif</div>
                     <div className="text-sm font-bold tabular-nums text-slate-900">
-                      {r.activeSchools}
+                      {activeCount}
                     </div>
-                    <div className="text-[10px] font-medium tabular-nums text-slate-500">
-                      {r.totalResi.toLocaleString("id-ID")} unit
+                    <div className="text-[10px] font-semibold tabular-nums text-slate-700">
+                      {totalUnit.toLocaleString("id-ID")} unit
                     </div>
                   </div>
                   <div className="rounded bg-green-50 px-2 py-2">
-                    <div className="inline-flex items-center gap-1 text-[11px] text-green-700">
+                    <div className="inline-flex items-center gap-1 text-[11px] font-medium text-green-800">
                       <CheckCircle2 className="h-3 w-3" />
                       Delivered
                     </div>
-                    <div className="text-sm font-bold tabular-nums text-green-700">
-                      {r.deliveredSchools}
+                    <div className="text-sm font-bold tabular-nums text-green-800">
+                      {delivCount}
                     </div>
-                    <div className="text-[10px] font-medium tabular-nums text-green-700/80">
-                      {r.deliveredUnits.toLocaleString("id-ID")} unit
+                    <div className="text-[10px] font-semibold tabular-nums text-green-800">
+                      {delivUnit.toLocaleString("id-ID")} unit
                     </div>
                   </div>
                   <div className="rounded bg-blue-50 px-2 py-2">
-                    <div className="inline-flex items-center gap-1 text-[11px] text-blue-700">
+                    <div className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-800">
                       <Truck className="h-3 w-3" />
                       Proses
                     </div>
-                    <div className="text-sm font-bold tabular-nums text-blue-700">
-                      {r.inProgressSchools}
+                    <div className="text-sm font-bold tabular-nums text-blue-800">
+                      {procCount}
                     </div>
-                    <div className="text-[10px] font-medium tabular-nums text-blue-700/80">
-                      {r.inProgressUnits.toLocaleString("id-ID")} unit
+                    <div className="text-[10px] font-semibold tabular-nums text-blue-800">
+                      {procUnit.toLocaleString("id-ID")} unit
                     </div>
                   </div>
                 </div>
 
                 <div className="mt-3">
-                  <div className="mb-1 flex justify-between text-[11px] text-slate-500">
+                  <div className="mb-1 flex justify-between text-[11px] font-medium text-slate-700">
                     <span>Progres Terkirim</span>
-                    <span className="font-semibold tabular-nums">{pct}%</span>
+                    <span className="font-bold tabular-nums">{pct}%</span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
@@ -392,25 +428,28 @@ export default function DashboardClient() {
                 </div>
               </div>
 
+              {/* Icon-only action buttons: Detail & Peta + Trigger */}
               <div className="mt-4 flex gap-2 border-t border-slate-100 pt-3">
                 <Link
                   href={`/wilayah/${r.slug}`}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 active:bg-slate-100 hover:bg-slate-50"
+                  aria-label={`Detail & Peta ${r.name}`}
+                  title={`Detail & Peta ${r.name}`}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 active:bg-slate-100 hover:bg-slate-50"
                 >
-                  <MapPin className="h-3.5 w-3.5" />
-                  Detail &amp; Peta
+                  <MapPin className="h-4 w-4" />
                 </Link>
                 <button
-                  onClick={() =>
-                    cloudEnabled
-                      ? runCloudTrigger(r.slug)
-                      : runChunkedTrigger(r.slug, r.shortName)
-                  }
+                  onClick={() => setPendingTrigger({ slug: r.slug, name: r.shortName })}
                   disabled={triggeringSlug !== null}
-                  className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white active:bg-blue-700 hover:bg-blue-700 disabled:opacity-50"
+                  aria-label={`Trigger Update ${r.name}`}
+                  title={`Trigger Update ${r.name}`}
+                  className="inline-flex min-h-[42px] flex-1 items-center justify-center rounded-lg bg-blue-600 text-white active:bg-blue-700 hover:bg-blue-700 disabled:opacity-50"
                 >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isBusy ? "animate-spin" : ""}`} />
-                  {isBusy ? "Proses..." : "Trigger Update"}
+                  {isBusy ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Play className="h-4 w-4" />
+                  )}
                 </button>
               </div>
             </div>
@@ -418,7 +457,7 @@ export default function DashboardClient() {
         })}
       </section>
 
-      <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 text-xs text-slate-500">
+      <footer className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 text-xs font-medium text-slate-700">
         <div>IFP Smartboard Tracker · Jawa Timur 2026</div>
         <div className="flex gap-4">
           <Link href="/privacy" className="hover:underline">
@@ -432,6 +471,26 @@ export default function DashboardClient() {
           </Link>
         </div>
       </footer>
+
+      <TriggerPasswordModal
+        open={pendingTrigger !== null}
+        title={
+          pendingTrigger
+            ? `Masukkan password untuk menjalankan Trigger Update ${pendingTrigger.name}:`
+            : ""
+        }
+        onClose={() => setPendingTrigger(null)}
+        onConfirm={(password) => {
+          const target = pendingTrigger;
+          setPendingTrigger(null);
+          if (!target) return;
+          if (cloudEnabled) {
+            runCloudTrigger(target.slug, password);
+          } else {
+            runChunkedTrigger(target.slug, target.name, password);
+          }
+        }}
+      />
     </div>
   );
 }

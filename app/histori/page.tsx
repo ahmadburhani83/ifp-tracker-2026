@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, CheckCircle2, Clock, History, PackagePlus, RefreshCw, Truck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, Cloud, History, PackagePlus, RefreshCw, Truck } from "lucide-react";
 import { REGIONS, REGION_MAP } from "@/lib/regions";
 
 interface JobRow {
@@ -63,6 +63,12 @@ export default function HistoriPage() {
     loadChanges();
   }, [loadChanges]);
 
+  useEffect(() => {
+    const onReadCloud = () => loadChanges();
+    window.addEventListener("ifp:read-cloud", onReadCloud);
+    return () => window.removeEventListener("ifp:read-cloud", onReadCloud);
+  }, [loadChanges]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return changes.filter((c) => {
@@ -97,7 +103,7 @@ export default function HistoriPage() {
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+      <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
         <Clock className="h-3 w-3" />
         Dikirim ke Cloud
       </span>
@@ -131,31 +137,45 @@ export default function HistoriPage() {
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+      {/* Pop-up Loading saat baca cloud */}
+      {loading && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-xs">
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-white px-6 py-5 text-center shadow-lg">
+            <RefreshCw className="h-7 w-7 animate-spin text-blue-600" />
+            <div className="text-sm font-bold text-slate-900">Membaca Data Cloud...</div>
+            <p className="text-xs text-slate-700">
+              Sedang mengambil riwayat trigger &amp; perubahan terbaru dari Supabase.
+            </p>
+          </div>
+        </div>
+      )}
+
+      <div className="mb-5 flex items-center justify-between gap-3 border-b border-slate-200 pb-4">
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Kembali ke Dashboard
+            Dashboard
           </Link>
           <h1 className="mt-2 flex items-center gap-2 text-xl font-bold text-slate-900">
-            <History className="h-5 w-5 text-slate-700" />
+            <History className="h-5 w-5 text-slate-800" />
             Histori Trigger &amp; Perubahan Data
           </h1>
-          <p className="mt-1 text-xs text-slate-500">
-            Mencatat tanggal/jam &amp; status terakhir setiap eksekusi Trigger, serta sekolah dan unit yang berubah.
+          <p className="mt-1 text-xs text-slate-700">
+            Tanggal/jam &amp; status terakhir eksekusi Trigger, serta sekolah dan unit yang berubah.
           </p>
         </div>
 
         <button
           onClick={loadChanges}
           disabled={loading}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          aria-label="Baca Cloud"
+          title="Baca Cloud"
+          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          Baca Cloud
+          <Cloud className={`h-4 w-4 ${loading ? "animate-pulse text-blue-600" : ""}`} />
         </button>
       </div>
 
@@ -165,15 +185,15 @@ export default function HistoriPage() {
           Riwayat Eksekusi Trigger ({jobs.length})
         </h2>
         {jobs.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            Belum ada riwayat trigger tercatat. Klik tombol Trigger di Dashboard atau Detail Wilayah untuk mulai mencatat.
+          <p className="text-xs text-slate-700">
+            Belum ada riwayat trigger tercatat. Klik tombol Trigger untuk mulai mencatat.
           </p>
         ) : (
-          <div className="space-y-2 max-h-60 overflow-y-auto">
+          <div className="max-h-60 space-y-2 overflow-y-auto">
             {jobs.map((j) => (
               <div
                 key={j.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-100 bg-slate-50 px-3 py-2 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
               >
                 <div>
                   <div className="font-semibold text-slate-900">
@@ -181,11 +201,11 @@ export default function HistoriPage() {
                       ? "Semua Wilayah"
                       : REGION_MAP[j.region_slug]?.name || j.region_slug}
                   </div>
-                  <div className="text-[11px] text-slate-600">{j.message || "-"}</div>
+                  <div className="text-[11px] text-slate-700">{j.message || "-"}</div>
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   {renderJobBadge(j.status)}
-                  <span className="text-[11px] tabular-nums text-slate-400">
+                  <span className="text-[11px] font-medium tabular-nums text-slate-800">
                     {new Date(j.finished_at || j.started_at).toLocaleString("id-ID")}
                   </span>
                 </div>
@@ -198,20 +218,20 @@ export default function HistoriPage() {
       {/* Summary Perubahan Sekolah */}
       <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-          <div className="text-xs text-slate-500">Sekolah Berubah</div>
+          <div className="text-xs font-medium text-slate-700">Sekolah Berubah</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">{filtered.length}</div>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-          <div className="text-xs text-slate-500">Total Unit Terdampak</div>
+          <div className="text-xs font-medium text-slate-700">Total Unit Terdampak</div>
           <div className="mt-1 text-xl font-bold tabular-nums text-slate-900">{totalUnits} unit</div>
         </div>
         <div className="rounded-lg border border-purple-200 bg-purple-50/50 p-3.5">
-          <div className="text-xs text-purple-700">Baru Masuk</div>
-          <div className="mt-1 text-xl font-bold tabular-nums text-purple-700">{newCount}</div>
+          <div className="text-xs font-medium text-purple-800">Baru Masuk</div>
+          <div className="mt-1 text-xl font-bold tabular-nums text-purple-800">{newCount}</div>
         </div>
         <div className="rounded-lg border border-green-200 bg-green-50/50 p-3.5">
-          <div className="text-xs text-green-700">Baru DELIVERED</div>
-          <div className="mt-1 text-xl font-bold tabular-nums text-green-700">{delivCount}</div>
+          <div className="text-xs font-medium text-green-800">Baru DELIVERED</div>
+          <div className="mt-1 text-xl font-bold tabular-nums text-green-800">{delivCount}</div>
         </div>
       </div>
 
@@ -222,12 +242,12 @@ export default function HistoriPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Cari nama sekolah / NPSN / lokasi..."
-          className="min-h-[40px] rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-slate-400 focus:outline-none sm:col-span-2 sm:text-xs"
+          className="min-h-[40px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-500 focus:outline-none sm:col-span-2 sm:text-xs"
         />
         <select
           value={regionFilter}
           onChange={(e) => setRegionFilter(e.target.value)}
-          className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:text-xs"
+          className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:text-xs"
         >
           <option value="all">Semua Kabupaten/Kota</option>
           {REGIONS.map((r) => (
@@ -239,7 +259,7 @@ export default function HistoriPage() {
         <select
           value={typeFilter}
           onChange={(e) => setTypeFilter(e.target.value)}
-          className="min-h-[40px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm sm:text-xs"
+          className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:text-xs"
         >
           <option value="ALL">Semua Jenis Perubahan</option>
           <option value="NEW_SHIPMENT">Baru Masuk</option>
@@ -248,12 +268,8 @@ export default function HistoriPage() {
         </select>
       </div>
 
-      {loading ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          Memuat histori perubahan...
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+      {!loading && filtered.length === 0 ? (
+        <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-700">
           Belum ada catatan perubahan sekolah. Perubahan akan tercatat otomatis setiap kali tombol Trigger ditekan dan ada data baru/berubah.
         </div>
       ) : (
@@ -263,24 +279,24 @@ export default function HistoriPage() {
               <div key={c.id} className="rounded-lg border border-slate-200 bg-white p-4 text-xs">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[11px] text-slate-500">
+                    <div className="text-[11px] font-medium text-slate-700">
                       {c.region_name} · {c.kecamatan}
                     </div>
                     <div className="text-sm font-bold text-slate-900">{c.nama_sekolah}</div>
-                    <div className="font-mono text-[11px] text-slate-500">
-                      NPSN: {c.npsn} · <strong className="text-slate-800">{c.jumlah_unit} unit</strong>
+                    <div className="font-mono text-[11px] text-slate-700">
+                      NPSN: {c.npsn} · <strong className="text-slate-900">{c.jumlah_unit} unit</strong>
                     </div>
                   </div>
                   {renderBadge(c.change_type)}
                 </div>
-                <div className="mt-2 border-t border-slate-100 pt-2 text-slate-600">
+                <div className="mt-2 border-t border-slate-100 pt-2 text-slate-800">
                   <div>
                     <strong>Status:</strong> {c.old_status || "-"} &rarr; <strong>{c.new_status}</strong>
                   </div>
                   <div>
                     <strong>Lokasi:</strong> {c.old_lokasi || "-"} &rarr; <strong>{c.new_lokasi}</strong>
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-400">
+                  <div className="mt-1 text-[11px] font-medium tabular-nums text-slate-700">
                     Dicatat: {new Date(c.created_at).toLocaleString("id-ID")}
                   </div>
                 </div>
@@ -290,7 +306,7 @@ export default function HistoriPage() {
 
           <div className="hidden overflow-x-auto rounded-lg border border-slate-200 bg-white md:block">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600">
+              <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-800">
                 <tr>
                   <th className="px-3 py-2.5">Waktu Catat</th>
                   <th className="px-3 py-2.5">Wilayah &amp; Sekolah</th>
@@ -302,12 +318,12 @@ export default function HistoriPage() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2.5 tabular-nums text-slate-500">
+                    <td className="px-3 py-2.5 font-medium tabular-nums text-slate-800">
                       {new Date(c.created_at).toLocaleString("id-ID")}
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="font-semibold text-slate-900">{c.nama_sekolah}</div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-700">
                         {c.npsn} · {c.region_name} ({c.kecamatan})
                       </div>
                     </td>
@@ -315,12 +331,12 @@ export default function HistoriPage() {
                       {c.jumlah_unit} unit
                     </td>
                     <td className="px-3 py-2.5">{renderBadge(c.change_type)}</td>
-                    <td className="px-3 py-2.5 text-slate-600">
+                    <td className="px-3 py-2.5 text-slate-800">
                       <div>
-                        <span className="text-slate-400">{c.old_status || "-"}</span> &rarr;{" "}
+                        <span className="text-slate-600">{c.old_status || "-"}</span> &rarr;{" "}
                         <span className="font-semibold text-slate-900">{c.new_status}</span>
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-slate-700">
                         {c.old_lokasi || "-"} &rarr; {c.new_lokasi}
                       </div>
                     </td>
