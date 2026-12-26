@@ -13,6 +13,7 @@ export const REGIONS: RegionDef[] = [
   { slug: "kab_sidoarjo", name: "Kabupaten Sidoarjo", shortName: "Kab. Sidoarjo", npsnFile: "npsn_kab_sidoarjo.csv" },
   { slug: "kota_surabaya", name: "Kota Surabaya", shortName: "Kota Surabaya", npsnFile: "npsn_kota_surabaya.csv" },
   { slug: "kab_bojonegoro", name: "Kabupaten Bojonegoro", shortName: "Kab. Bojonegoro", npsnFile: "npsn_kab_bojonegoro.csv" },
+  { slug: "kab_gresik", name: "Kabupaten Gresik", shortName: "Kab. Gresik", npsnFile: "npsn_kab_gresik.csv" },
 ];
 
 export const REGION_MAP: Record<string, RegionDef> = Object.fromEntries(

@@ -33,6 +33,7 @@ const REGIONS = [
   { slug: "kab_sidoarjo", name: "Kabupaten Sidoarjo", npsn: "npsn_kab_sidoarjo.csv", ring: "ringkasan_sekolah_ifp_kab_sidoarjo_2026.csv", track: "tracking_ifp_kab_sidoarjo_2026.csv" },
   { slug: "kota_surabaya", name: "Kota Surabaya", npsn: "npsn_kota_surabaya.csv", ring: "ringkasan_sekolah_ifp_kota_surabaya_2026.csv", track: "tracking_ifp_kota_surabaya_2026.csv" },
   { slug: "kab_bojonegoro", name: "Kabupaten Bojonegoro", npsn: "npsn_kab_bojonegoro.csv", ring: "ringkasan_sekolah_ifp_kab_bojonegoro_2026.csv", track: "tracking_ifp_kab_bojonegoro_2026.csv" },
+  { slug: "kab_gresik", name: "Kabupaten Gresik", npsn: "npsn_kab_gresik.csv", ring: "ringkasan_sekolah_ifp_kab_gresik_2026.csv", track: "tracking_ifp_kab_gresik_2026.csv" },
 ];
 
 function parseCsv(filePath) {

@@ -252,7 +252,7 @@ export default function DashboardClient() {
           )}
         </div>
         <p className="mt-1 text-xs text-slate-700 sm:text-sm">
-          7 Kabupaten/Kota Jawa Timur (Khusus Kemendikbud) · Sekolah{" "}
+          8 Kabupaten/Kota Jawa Timur (Khusus Kemendikbud) · Sekolah{" "}
           <span className="font-semibold text-green-700">DELIVERED</span> tetap tampil &amp;
           otomatis dilewati saat re-tracking
         </p>
