@@ -98,18 +98,10 @@ export default function HistoriPage() {
     c.change_type === "DELIVERED" ||
     (c.new_status || "").toUpperCase().startsWith("DELIVERED");
 
-  const toWibDate = (iso: string) => {
-    try {
-      return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
-    } catch {
-      return "";
-    }
-  };
-
   const availableDates = useMemo(() => {
     const counts = new Map<string, number>();
     for (const c of changes) {
-      const d = toWibDate(c.created_at);
+      const d = (c.waktu_terakhir || "").slice(0, 10);
       if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
         counts.set(d, (counts.get(d) || 0) + 1);
       }
@@ -127,7 +119,7 @@ export default function HistoriPage() {
       } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
         return false;
       }
-      if (dateFilter !== "ALL" && toWibDate(c.created_at) !== dateFilter) return false;
+      if (dateFilter !== "ALL" && !(c.waktu_terakhir || "").startsWith(dateFilter)) return false;
       if (q) {
         const hay = `${c.npsn} ${c.nama_sekolah} ${c.kecamatan} ${c.new_status} ${c.new_lokasi}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -334,7 +326,7 @@ export default function HistoriPage() {
         <select
           value={dateFilter}
           onChange={(e) => setDateFilter(e.target.value)}
-          aria-label="Filter Tanggal Catat"
+          aria-label="Filter Tanggal SarTrans"
           className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:text-xs"
         >
           <option value="ALL">Semua Tanggal ({availableDates.length})</option>
