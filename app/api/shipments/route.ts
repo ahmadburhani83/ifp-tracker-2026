@@ -57,6 +57,33 @@ export async function GET(req: NextRequest) {
               updated_at: nowIso,
             }));
             await svc.from("shipments").upsert(payload, { onConflict: "no_resi" });
+
+            // Sync schools summary from full shipments set for this NPSN
+            const { data: allForNpsn } = await svc
+              .from("shipments")
+              .select("no_resi,tanggal_order,waktu_terakhir,status_terakhir,lokasi_terakhir,is_delivered")
+              .eq("npsn", npsn)
+              .order("no_resi", { ascending: true });
+            if (allForNpsn && allForNpsn.length > 0) {
+              const sortedByTime = [...allForNpsn].sort((a, b) =>
+                String(a.waktu_terakhir || "").localeCompare(String(b.waktu_terakhir || ""))
+              );
+              const latest = sortedByTime[sortedByTime.length - 1];
+              await svc
+                .from("schools")
+                .update({
+                  has_shipment: true,
+                  is_delivered: allForNpsn.every((x) => Boolean(x.is_delivered)),
+                  jumlah_resi: allForNpsn.length,
+                  daftar_resi: allForNpsn.map((x) => x.no_resi).join(";"),
+                  tanggal_order: allForNpsn[0].tanggal_order || "",
+                  waktu_terakhir: latest.waktu_terakhir || "",
+                  status_terakhir: latest.status_terakhir || "",
+                  lokasi_terakhir: latest.lokasi_terakhir || "",
+                  updated_at: nowIso,
+                })
+                .eq("npsn", npsn);
+            }
           } catch {
             // Non-fatal if cache write fails
           }

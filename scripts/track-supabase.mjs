@@ -232,11 +232,19 @@ async function main() {
       await sb.from("shipments").upsert(shipmentRows.slice(i, i + 500), { onConflict: "no_resi" });
     }
 
+    // Build byNpsn from ALL shipments in Supabase for touched NPSNs so partial SarTrans batch responses never drop earlier resi
+    const touchedNpsns = Array.from(new Set(foundList.map((i) => i.npsn).filter(Boolean)));
     const byNpsn = new Map();
-    for (const item of foundList) {
-      const arr = byNpsn.get(item.npsn) || [];
-      arr.push(item);
-      byNpsn.set(item.npsn, arr);
+    for (let i = 0; i < touchedNpsns.length; i += 200) {
+      const { data: fullRows } = await sb
+        .from("shipments")
+        .select("no_resi,npsn,tanggal_order,penerima_sartrans,waktu_terakhir,status_terakhir,lokasi_terakhir,is_delivered")
+        .in("npsn", touchedNpsns.slice(i, i + 200));
+      for (const row of fullRows || []) {
+        const arr = byNpsn.get(row.npsn) || [];
+        arr.push(row);
+        byNpsn.set(row.npsn, arr);
+      }
     }
 
     const batchId = `gha_${Date.now()}`;
