@@ -179,6 +179,7 @@ export async function POST(req: NextRequest) {
         total_event: it.total_event,
         alamat_sartrans: it.alamat_sartrans,
         is_delivered: it.is_delivered,
+        events: it.events,
         updated_at: nowIso,
       }));
       await supabase.from("shipments").upsert(shipmentPayload, { onConflict: "no_resi" });

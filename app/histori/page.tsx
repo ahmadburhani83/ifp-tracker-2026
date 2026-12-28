@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, CheckCircle2, Clock, Cloud, History, PackagePlus, RefreshCw, Truck } from "lucide-react";
 import { REGIONS, REGION_MAP } from "@/lib/regions";
+import ShipmentHistoryModal from "@/components/ShipmentHistoryModal";
 
 interface JobRow {
   id: string;
@@ -44,6 +45,7 @@ export default function HistoriPage() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  const [historyTarget, setHistoryTarget] = useState<{ npsn: string; nama: string } | null>(null);
 
   const loadChanges = useCallback(async () => {
     setLoading(true);
@@ -69,10 +71,18 @@ export default function HistoriPage() {
     return () => window.removeEventListener("ifp:read-cloud", onReadCloud);
   }, [loadChanges]);
 
+  const isDeliveredChange = (c: ChangeRow) =>
+    c.change_type === "DELIVERED" ||
+    (c.new_status || "").toUpperCase().startsWith("DELIVERED");
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return changes.filter((c) => {
-      if (typeFilter !== "ALL" && c.change_type !== typeFilter) return false;
+      if (typeFilter === "DELIVERED") {
+        if (!isDeliveredChange(c)) return false;
+      } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
+        return false;
+      }
       if (q) {
         const hay = `${c.npsn} ${c.nama_sekolah} ${c.kecamatan} ${c.new_status} ${c.new_lokasi}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -83,7 +93,7 @@ export default function HistoriPage() {
 
   const totalUnits = filtered.reduce((acc, c) => acc + (c.jumlah_unit || 0), 0);
   const newCount = filtered.filter((c) => c.change_type === "NEW_SHIPMENT").length;
-  const delivCount = filtered.filter((c) => c.change_type === "DELIVERED").length;
+  const delivCount = filtered.filter(isDeliveredChange).length;
 
   function renderJobBadge(status: string) {
     if (status === "completed") {
@@ -110,20 +120,20 @@ export default function HistoriPage() {
     );
   }
 
-  function renderBadge(type: string) {
-    if (type === "NEW_SHIPMENT") {
-      return (
-        <span className="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
-          <PackagePlus className="h-3 w-3" />
-          Baru Masuk
-        </span>
-      );
-    }
-    if (type === "DELIVERED") {
+  function renderBadge(c: ChangeRow) {
+    if (isDeliveredChange(c)) {
       return (
         <span className="inline-flex items-center gap-1 rounded bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">
           <CheckCircle2 className="h-3 w-3" />
           DELIVERED
+        </span>
+      );
+    }
+    if (c.change_type === "NEW_SHIPMENT") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-purple-50 px-2 py-0.5 text-[11px] font-semibold text-purple-700">
+          <PackagePlus className="h-3 w-3" />
+          Baru Masuk
         </span>
       );
     }
@@ -282,12 +292,18 @@ export default function HistoriPage() {
                     <div className="text-[11px] font-medium text-slate-700">
                       {c.region_name} · {c.kecamatan}
                     </div>
-                    <div className="text-sm font-bold text-slate-900">{c.nama_sekolah}</div>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTarget({ npsn: c.npsn, nama: c.nama_sekolah })}
+                      className="text-left text-sm font-bold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                    >
+                      {c.nama_sekolah}
+                    </button>
                     <div className="font-mono text-[11px] text-slate-700">
                       NPSN: {c.npsn} · <strong className="text-slate-900">{c.jumlah_unit} unit</strong>
                     </div>
                   </div>
-                  {renderBadge(c.change_type)}
+                  {renderBadge(c)}
                 </div>
                 <div className="mt-2 border-t border-slate-100 pt-2 text-slate-800">
                   <div>
@@ -322,7 +338,13 @@ export default function HistoriPage() {
                       {new Date(c.created_at).toLocaleString("id-ID")}
                     </td>
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900">{c.nama_sekolah}</div>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryTarget({ npsn: c.npsn, nama: c.nama_sekolah })}
+                        className="text-left font-semibold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                      >
+                        {c.nama_sekolah}
+                      </button>
                       <div className="text-[11px] text-slate-700">
                         {c.npsn} · {c.region_name} ({c.kecamatan})
                       </div>
@@ -330,7 +352,7 @@ export default function HistoriPage() {
                     <td className="px-3 py-2.5 font-bold tabular-nums text-slate-900">
                       {c.jumlah_unit} unit
                     </td>
-                    <td className="px-3 py-2.5">{renderBadge(c.change_type)}</td>
+                    <td className="px-3 py-2.5">{renderBadge(c)}</td>
                     <td className="px-3 py-2.5 text-slate-800">
                       <div>
                         <span className="text-slate-600">{c.old_status || "-"}</span> &rarr;{" "}
@@ -347,6 +369,13 @@ export default function HistoriPage() {
           </div>
         </>
       )}
+
+      <ShipmentHistoryModal
+        open={Boolean(historyTarget)}
+        npsn={historyTarget?.npsn || ""}
+        namaSekolah={historyTarget?.nama || ""}
+        onClose={() => setHistoryTarget(null)}
+      />
     </main>
   );
 }

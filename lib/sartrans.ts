@@ -1,3 +1,9 @@
+export interface SartransEvent {
+  waktu: string;
+  proses: string;
+  lokasi: string;
+}
+
 export interface SartransItem {
   npsn: string;
   no_resi: string;
@@ -9,6 +15,7 @@ export interface SartransItem {
   lokasi_terakhir: string;
   total_event: number;
   is_delivered: boolean;
+  events: SartransEvent[];
 }
 
 function decodeHtml(str: string): string {
@@ -106,6 +113,7 @@ export async function querySartransBatch(
       lokasi_terakhir: last[2],
       total_event: events.length,
       is_delivered: status_terakhir.toUpperCase().startsWith("DELIVERED"),
+      events: events.map(([waktu, proses, lokasi]) => ({ waktu, proses, lokasi })),
     });
   }
 

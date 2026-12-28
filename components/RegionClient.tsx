@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { REGIONS, RegionDef } from "@/lib/regions";
 import RegionMap, { SchoolRow } from "./RegionMap";
+import ShipmentHistoryModal from "./ShipmentHistoryModal";
 import TriggerPasswordModal from "./TriggerPasswordModal";
 
 interface Props {
@@ -82,6 +83,7 @@ export default function RegionClient({
 
   const [running, setRunning] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const [historyTarget, setHistoryTarget] = useState<{ npsn: string; nama: string } | null>(null);
   const [progressText, setProgressText] = useState("");
   const [progressPct, setProgressPct] = useState(0);
   const [errorMsg, setErrorMsg] = useState("");
@@ -582,7 +584,13 @@ export default function RegionClient({
                     <span className="text-[11px] font-semibold text-slate-500">
                       {s.npsn} · {s.bentuk} · {s.kecamatan}
                     </span>
-                    <h3 className="text-sm font-bold text-slate-900">{s.nama_sekolah}</h3>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTarget({ npsn: s.npsn, nama: s.nama_sekolah })}
+                      className="block text-left text-sm font-bold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                    >
+                      {s.nama_sekolah}
+                    </button>
                   </div>
                   {s.is_delivered ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
@@ -613,6 +621,14 @@ export default function RegionClient({
                     <div className="truncate">
                       <span className="font-semibold">Resi ({s.jumlah_resi}):</span> {s.daftar_resi}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTarget({ npsn: s.npsn, nama: s.nama_sekolah })}
+                      className="mt-1 inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-200"
+                    >
+                      <History className="h-3 w-3" />
+                      Lihat Riwayat Perjalanan
+                    </button>
                   </div>
                 )}
 
@@ -649,14 +665,30 @@ export default function RegionClient({
                   <tr key={s.npsn} className="hover:bg-slate-50">
                     <td className="px-3 py-2.5 font-mono text-slate-600">{s.npsn}</td>
                     <td className="px-3 py-2.5">
-                      <div className="font-semibold text-slate-900">{s.nama_sekolah}</div>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryTarget({ npsn: s.npsn, nama: s.nama_sekolah })}
+                        className="text-left font-semibold text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline"
+                      >
+                        {s.nama_sekolah}
+                      </button>
                       <div className="text-[11px] text-slate-500">
                         {s.bentuk} · {s.status_sekolah}
                       </div>
                     </td>
                     <td className="px-3 py-2.5 text-slate-600">{s.kecamatan}</td>
                     <td className="px-3 py-2.5 tabular-nums text-slate-700">
-                      {s.has_shipment ? `${s.jumlah_resi} resi` : "-"}
+                      {s.has_shipment ? (
+                        <button
+                          type="button"
+                          onClick={() => setHistoryTarget({ npsn: s.npsn, nama: s.nama_sekolah })}
+                          className="font-semibold text-blue-700 hover:underline"
+                        >
+                          {s.jumlah_resi} resi
+                        </button>
+                      ) : (
+                        "-"
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       {s.is_delivered ? (
@@ -718,6 +750,13 @@ export default function RegionClient({
           setPwOpen(false);
           handleTriggerRegion(password);
         }}
+      />
+
+      <ShipmentHistoryModal
+        open={Boolean(historyTarget)}
+        npsn={historyTarget?.npsn || ""}
+        namaSekolah={historyTarget?.nama || ""}
+        onClose={() => setHistoryTarget(null)}
       />
     </div>
   );

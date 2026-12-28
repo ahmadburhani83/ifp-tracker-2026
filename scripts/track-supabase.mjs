@@ -108,6 +108,7 @@ async function main() {
       total_event: item.total_event,
       alamat_sartrans: item.alamat_sartrans,
       is_delivered: item.is_delivered,
+      events: item.events,
       updated_at: nowIso,
     }));
 
