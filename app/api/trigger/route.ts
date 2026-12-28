@@ -198,15 +198,15 @@ export async function POST(req: NextRequest) {
       const prev = prevByNpsn.get(npsn);
       if (prev) {
         let changeType: string | null = null;
+        const statusOrLocChanged =
+          prev.status_terakhir !== latest.status_terakhir ||
+          prev.lokasi_terakhir !== latest.lokasi_terakhir;
+
         if (!prev.has_shipment) {
           changeType = "NEW_SHIPMENT";
-        } else if (!prev.is_delivered && allDelivered) {
+        } else if (!prev.is_delivered && allDelivered && statusOrLocChanged) {
           changeType = "DELIVERED";
-        } else if (
-          prev.status_terakhir !== latest.status_terakhir ||
-          prev.lokasi_terakhir !== latest.lokasi_terakhir ||
-          prev.jumlah_resi !== items.length
-        ) {
+        } else if (statusOrLocChanged) {
           changeType = "STATUS_UPDATE";
         }
 
