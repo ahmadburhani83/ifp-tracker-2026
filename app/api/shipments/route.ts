@@ -75,6 +75,7 @@ export async function GET(req: NextRequest) {
                   has_shipment: true,
                   is_delivered: allForNpsn.every((x) => Boolean(x.is_delivered)),
                   jumlah_resi: allForNpsn.length,
+                  delivered_resi: allForNpsn.filter((x) => Boolean(x.is_delivered)).length,
                   daftar_resi: allForNpsn.map((x) => x.no_resi).join(";"),
                   tanggal_order: allForNpsn[0].tanggal_order || "",
                   waktu_terakhir: latest.waktu_terakhir || "",

@@ -614,7 +614,9 @@ export default function RegionClient({
                   ) : s.has_shipment && (s.status_terakhir || "").toUpperCase().startsWith("DELIVERED") ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
                       <Clock className="h-3 w-3" />
-                      SEBAGIAN DELIVERED
+                      {typeof s.delivered_resi === "number" && s.jumlah_resi > s.delivered_resi
+                        ? `DELIVERED (kurang ${s.jumlah_resi - s.delivered_resi})`
+                        : "SEBAGIAN DELIVERED"}
                     </span>
                   ) : s.has_shipment ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
@@ -721,7 +723,9 @@ export default function RegionClient({
                           className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-800"
                         >
                           <Clock className="h-3 w-3" />
-                          SEBAGIAN · {s.status_terakhir}
+                          {typeof s.delivered_resi === "number" && s.jumlah_resi > s.delivered_resi
+                            ? `DELIVERED (kurang ${s.jumlah_resi - s.delivered_resi}) · ${s.status_terakhir}`
+                            : `SEBAGIAN · ${s.status_terakhir}`}
                         </span>
                       ) : s.has_shipment ? (
                         <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">

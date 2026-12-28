@@ -28,7 +28,7 @@ export default async function RegionPage({
         const { data, error } = await sb
           .from("schools")
           .select(
-            "npsn,region_slug,nama_sekolah,bentuk,status_sekolah,kecamatan,alamat,lintang,bujur,google_maps,is_delivered,has_shipment,jumlah_resi,daftar_resi,tanggal_order,waktu_terakhir,status_terakhir,lokasi_terakhir"
+            "npsn,region_slug,nama_sekolah,bentuk,status_sekolah,kecamatan,alamat,lintang,bujur,google_maps,is_delivered,has_shipment,jumlah_resi,delivered_resi,daftar_resi,tanggal_order,waktu_terakhir,status_terakhir,lokasi_terakhir"
           )
           .eq("region_slug", slug)
           .eq("is_kemendikbud", true)

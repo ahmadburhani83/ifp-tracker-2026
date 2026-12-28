@@ -16,6 +16,7 @@ export interface SchoolRow {
   is_delivered: boolean;
   has_shipment: boolean;
   jumlah_resi: number;
+  delivered_resi?: number;
   daftar_resi: string;
   tanggal_order: string;
   waktu_terakhir: string;

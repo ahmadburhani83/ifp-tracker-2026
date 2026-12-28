@@ -296,6 +296,7 @@ async function main() {
           has_shipment: true,
           is_delivered: allDelivered,
           jumlah_resi: items.length,
+          delivered_resi: items.filter((x) => x.is_delivered).length,
           daftar_resi: items.map((x) => x.no_resi).join(";"),
           tanggal_order: items[0].tanggal_order,
           waktu_terakhir: latest.waktu_terakhir,
