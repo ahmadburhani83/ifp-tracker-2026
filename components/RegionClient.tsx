@@ -216,19 +216,27 @@ export default function RegionClient({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return schools.filter((s) => {
-      if (tab === "active" && !s.has_shipment) return false;
-      if (tab === "delivered" && !s.is_delivered) return false;
-      if (tab === "transit" && (!s.has_shipment || s.is_delivered)) return false;
-      if (kecFilter !== "ALL" && s.kecamatan !== kecFilter) return false;
-      if (bentukFilter !== "ALL" && s.bentuk !== bentukFilter) return false;
-      if (dateFilter !== "ALL" && !(s.waktu_terakhir || "").startsWith(dateFilter)) return false;
-      if (q) {
-        const hay = `${s.npsn} ${s.nama_sekolah} ${s.daftar_resi} ${s.lokasi_terakhir} ${s.kecamatan}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return schools
+      .filter((s) => {
+        if (tab === "active" && !s.has_shipment) return false;
+        if (tab === "delivered" && !s.is_delivered) return false;
+        if (tab === "transit" && (!s.has_shipment || s.is_delivered)) return false;
+        if (kecFilter !== "ALL" && s.kecamatan !== kecFilter) return false;
+        if (bentukFilter !== "ALL" && s.bentuk !== bentukFilter) return false;
+        if (dateFilter !== "ALL" && !(s.waktu_terakhir || "").startsWith(dateFilter)) return false;
+        if (q) {
+          const hay = `${s.npsn} ${s.nama_sekolah} ${s.daftar_resi} ${s.lokasi_terakhir} ${s.kecamatan}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const wa = a.waktu_terakhir || "";
+        const wb = b.waktu_terakhir || "";
+        if (wb !== wa) return wb.localeCompare(wa);
+        if (a.has_shipment !== b.has_shipment) return a.has_shipment ? -1 : 1;
+        return (a.nama_sekolah || "").localeCompare(b.nama_sekolah || "");
+      });
   }, [schools, tab, kecFilter, bentukFilter, dateFilter, query]);
 
   async function handleTriggerRegion(password: string) {
