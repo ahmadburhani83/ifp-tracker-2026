@@ -50,32 +50,57 @@ async function sendTelegramChunks(text) {
 function formatTelegramSummary(changesPayload) {
   const isDeliv = (c) =>
     c.change_type === "DELIVERED" || String(c.new_status || "").toUpperCase().startsWith("DELIVERED");
-  const delivRows = changesPayload.filter(isDeliv);
-  const newRows = changesPayload.filter((c) => c.change_type === "NEW_SHIPMENT" && !isDeliv(c));
-  const updRows = changesPayload.filter((c) => c.change_type === "STATUS_UPDATE");
 
-  const sumUnits = (arr) => arr.reduce((a, b) => a + (b.jumlah_unit || 0), 0);
-  const wibTime = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+  const todayStr = new Date().toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+  let maxWaktu = "-";
+  const byRegion = new Map();
+  for (const c of changesPayload) {
+    const w = String(c.waktu_terakhir || "").trim();
+    if (w && (maxWaktu === "-" || w > maxWaktu)) maxWaktu = w;
+
+    const reg = c.region_name || c.region_slug || "Lainnya";
+    if (!byRegion.has(reg)) {
+      byRegion.set(reg, {
+        deliv: { s: 0, u: 0 },
+        baru: { s: 0, u: 0 },
+        update: { s: 0, u: 0 },
+      });
+    }
+    const bucket = byRegion.get(reg);
+    const unit = Number(c.jumlah_unit || 0);
+    if (isDeliv(c)) {
+      bucket.deliv.s += 1;
+      bucket.deliv.u += unit;
+    } else if (c.change_type === "NEW_SHIPMENT") {
+      bucket.baru.s += 1;
+      bucket.baru.u += unit;
+    } else {
+      bucket.update.s += 1;
+      bucket.update.u += unit;
+    }
+  }
 
   const out = [
-    `📦 IFP 2026 Update (${targetRegion})`,
-    `🕒 ${wibTime} WIB`,
-    `✅ DELIVERED: ${delivRows.length} sekolah (${sumUnits(delivRows)} unit)`,
-    `🆕 Baru Masuk: ${newRows.length} sekolah (${sumUnits(newRows)} unit)`,
-    `🚚 Update Status: ${updRows.length} sekolah (${sumUnits(updRows)} unit)`,
-    "",
+    `📦 UPDATE IFP 2026`,
+    `Tanggal : ${todayStr}`,
+    `Update SarTrans Terakhir : ${maxWaktu}`,
   ];
 
-  const ordered = [...delivRows, ...newRows, ...updRows];
-  for (const c of ordered.slice(0, 60)) {
-    const icon = isDeliv(c) ? "✅" : c.change_type === "NEW_SHIPMENT" ? "🆕" : "🚚";
-    out.push(
-      `${icon} ${c.nama_sekolah} (${c.npsn}) - ${c.jumlah_unit} unit\n   ${c.region_name} · ${c.kecamatan}\n   ${c.new_status}\n   📍 ${c.new_lokasi || "-"}`
-    );
+  const regions = Array.from(byRegion.keys()).sort((a, b) => a.localeCompare(b));
+  for (const reg of regions) {
+    const b = byRegion.get(reg);
+    out.push("", "=============", reg, "=============");
+    if (b.deliv.s > 0) out.push(`DELIVERED     : ${b.deliv.s} sekolah (${b.deliv.u} unit)`);
+    if (b.baru.s > 0) out.push(`Baru Masuk    : ${b.baru.s} sekolah (${b.baru.u} unit)`);
+    if (b.update.s > 0) out.push(`Update Status : ${b.update.s} sekolah (${b.update.u} unit)`);
   }
-  if (ordered.length > 60) {
-    out.push(`\n...dan ${ordered.length - 60} sekolah lainnya (cek menu Histori di web).`);
-  }
+
   return out.join("\n");
 }
 
