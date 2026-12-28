@@ -611,6 +611,11 @@ export default function RegionClient({
                       <CheckCircle2 className="h-3 w-3" />
                       DELIVERED
                     </span>
+                  ) : s.has_shipment && (s.status_terakhir || "").toUpperCase().startsWith("DELIVERED") ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                      <Clock className="h-3 w-3" />
+                      SEBAGIAN DELIVERED
+                    </span>
                   ) : s.has_shipment ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
                       <Clock className="h-3 w-3" />
@@ -709,6 +714,14 @@ export default function RegionClient({
                         <span className="inline-flex items-center gap-1 rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           {s.status_terakhir}
+                        </span>
+                      ) : s.has_shipment && (s.status_terakhir || "").toUpperCase().startsWith("DELIVERED") ? (
+                        <span
+                          title="Sebagian unit sudah DELIVERED, sebagian unit lain masih dalam perjalanan"
+                          className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-800"
+                        >
+                          <Clock className="h-3 w-3" />
+                          SEBAGIAN · {s.status_terakhir}
                         </span>
                       ) : s.has_shipment ? (
                         <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 font-semibold text-blue-700">
