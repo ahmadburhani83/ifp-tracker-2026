@@ -423,7 +423,7 @@ export default function DashboardClient() {
 
                 {partialCount > 0 && (
                   <Link
-                    href={`/wilayah/${r.slug}?tab=transit`}
+                    href={`/wilayah/${r.slug}?tab=partial`}
                     className="mt-2 flex items-center justify-between rounded bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                   >
                     <span>DELIVERED (kurang {partialMissing.toLocaleString("id-ID")} unit)</span>

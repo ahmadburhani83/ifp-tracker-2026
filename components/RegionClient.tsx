@@ -31,7 +31,15 @@ interface Props {
   githubEnabled: boolean;
 }
 
-type StatusTab = "active" | "delivered" | "transit" | "all";
+type StatusTab = "active" | "delivered" | "partial" | "transit" | "all";
+
+function isPartialDelivered(s: SchoolRow): boolean {
+  return (
+    !s.is_delivered &&
+    s.has_shipment &&
+    (s.status_terakhir || "").toUpperCase().startsWith("DELIVERED")
+  );
+}
 
 interface RegionJob {
   id: string;
@@ -77,7 +85,7 @@ export default function RegionClient({
   const [tab, setTab] = useState<StatusTab>(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("tab");
-      if (t && ["active", "delivered", "transit", "all"].includes(t)) return t as StatusTab;
+      if (t && ["active", "delivered", "partial", "transit", "all"].includes(t)) return t as StatusTab;
     }
     return "active";
   });
@@ -190,9 +198,10 @@ export default function RegionClient({
     const total = schools.length;
     const active = schools.filter((s) => s.has_shipment).length;
     const delivered = schools.filter((s) => s.is_delivered).length;
+    const partial = schools.filter(isPartialDelivered).length;
     const transit = schools.filter((s) => s.has_shipment && !s.is_delivered).length;
     const pending = total - delivered;
-    return { total, active, delivered, transit, pending };
+    return { total, active, delivered, partial, transit, pending };
   }, [schools]);
 
   const kecamatans = useMemo(() => {
@@ -220,6 +229,7 @@ export default function RegionClient({
       .filter((s) => {
         if (tab === "active" && !s.has_shipment) return false;
         if (tab === "delivered" && !s.is_delivered) return false;
+        if (tab === "partial" && !isPartialDelivered(s)) return false;
         if (tab === "transit" && (!s.has_shipment || s.is_delivered)) return false;
         if (kecFilter !== "ALL" && s.kecamatan !== kecFilter) return false;
         if (bentukFilter !== "ALL" && s.bentuk !== bentukFilter) return false;
@@ -486,6 +496,7 @@ export default function RegionClient({
               [
                 ["active", `Aktif (${stats.active})`],
                 ["delivered", `DELIVERED (${stats.delivered})`],
+                ["partial", `Kurang (${stats.partial})`],
                 ["transit", `Proses (${stats.transit})`],
                 ["all", `Semua (${stats.total})`],
               ] as Array<[StatusTab, string]>
