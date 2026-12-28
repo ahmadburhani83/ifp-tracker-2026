@@ -59,6 +59,7 @@ export default function HistoriPage() {
     return "ALL";
   });
   const [query, setQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [historyTarget, setHistoryTarget] = useState<{ npsn: string; nama: string } | null>(null);
 
@@ -97,6 +98,25 @@ export default function HistoriPage() {
     c.change_type === "DELIVERED" ||
     (c.new_status || "").toUpperCase().startsWith("DELIVERED");
 
+  const toWibDate = (iso: string) => {
+    try {
+      return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+    } catch {
+      return "";
+    }
+  };
+
+  const availableDates = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const c of changes) {
+      const d = toWibDate(c.created_at);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        counts.set(d, (counts.get(d) || 0) + 1);
+      }
+    }
+    return Array.from(counts.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [changes]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return changes.filter((c) => {
@@ -107,13 +127,14 @@ export default function HistoriPage() {
       } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
         return false;
       }
+      if (dateFilter !== "ALL" && toWibDate(c.created_at) !== dateFilter) return false;
       if (q) {
         const hay = `${c.npsn} ${c.nama_sekolah} ${c.kecamatan} ${c.new_status} ${c.new_lokasi}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [changes, typeFilter, query]);
+  }, [changes, typeFilter, dateFilter, query]);
 
   const totalUnits = filtered.reduce((acc, c) => acc + (c.jumlah_unit || 0), 0);
   const newCount = filtered.filter((c) => c.change_type === "NEW_SHIPMENT").length;
@@ -279,7 +300,7 @@ export default function HistoriPage() {
       </div>
 
       {/* Filters */}
-      <div className="mb-4 grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-white p-3 sm:grid-cols-5">
         <input
           type="text"
           value={query}
@@ -309,6 +330,19 @@ export default function HistoriPage() {
           <option value="DELIVERED">Baru DELIVERED</option>
           <option value="PARTIAL">DELIVERED (Kurang Unit)</option>
           <option value="STATUS_UPDATE">Update Status</option>
+        </select>
+        <select
+          value={dateFilter}
+          onChange={(e) => setDateFilter(e.target.value)}
+          aria-label="Filter Tanggal Catat"
+          className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 sm:text-xs"
+        >
+          <option value="ALL">Semua Tanggal ({availableDates.length})</option>
+          {availableDates.map(([d, cnt]) => (
+            <option key={d} value={d}>
+              {d} ({cnt})
+            </option>
+          ))}
         </select>
       </div>
 
