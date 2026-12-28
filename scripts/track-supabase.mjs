@@ -107,15 +107,15 @@ function formatTelegramSummary(changesPayload) {
   for (const reg of regions) {
     const b = byRegion.get(reg);
     const slugEnc = encodeURIComponent(b.slug);
-    out.push("", "=============", `<b>${escapeHtml(reg)}</b>`, "=============");
+    out.push("", `<b>${escapeHtml(reg)}</b>`, "----------------------------------");
     if (b.deliv.s > 0) {
       out.push(
-        `<a href="${APP_URL}/histori?region=${slugEnc}&type=DELIVERED">DELIVERED</a> : ${b.deliv.s} sekolah (${b.deliv.u} unit)`
+        `<a href="${APP_URL}/histori?region=${slugEnc}&type=DELIVERED">DELIVERED</a>     : ${b.deliv.s} sekolah (${b.deliv.u} unit)`
       );
     }
     if (b.baru.s > 0) {
       out.push(
-        `<a href="${APP_URL}/histori?region=${slugEnc}&type=NEW_SHIPMENT">Baru Masuk</a> : ${b.baru.s} sekolah (${b.baru.u} unit)`
+        `<a href="${APP_URL}/histori?region=${slugEnc}&type=NEW_SHIPMENT">Baru Masuk</a>    : ${b.baru.s} sekolah (${b.baru.u} unit)`
       );
     }
     if (b.update.s > 0) {
