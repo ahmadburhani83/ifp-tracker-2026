@@ -380,8 +380,9 @@ export default function HistoriPage() {
                   <div>
                     <strong>Lokasi:</strong> {c.old_lokasi || "-"} &rarr; <strong>{c.new_lokasi}</strong>
                   </div>
-                  <div className="mt-1 text-[11px] font-medium tabular-nums text-slate-700">
-                    Dicatat: {new Date(c.created_at).toLocaleString("id-ID")}
+                  <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] font-medium tabular-nums text-slate-700">
+                    <span>SarTrans: {c.waktu_terakhir || "-"}</span>
+                    <span>Dicatat: {new Date(c.created_at).toLocaleString("id-ID")}</span>
                   </div>
                 </div>
               </div>
@@ -392,6 +393,7 @@ export default function HistoriPage() {
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-800">
                 <tr>
+                  <th className="px-3 py-2.5">Waktu SarTrans</th>
                   <th className="px-3 py-2.5">Waktu Catat</th>
                   <th className="px-3 py-2.5">Wilayah &amp; Sekolah</th>
                   <th className="px-3 py-2.5">Unit</th>
@@ -402,7 +404,10 @@ export default function HistoriPage() {
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((c) => (
                   <tr key={c.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-2.5 font-medium tabular-nums text-slate-800">
+                    <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-slate-900">
+                      {c.waktu_terakhir || "-"}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2.5 font-medium tabular-nums text-slate-700">
                       {new Date(c.created_at).toLocaleString("id-ID")}
                     </td>
                     <td className="px-3 py-2.5">
