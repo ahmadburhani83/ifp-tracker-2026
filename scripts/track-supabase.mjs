@@ -10,7 +10,74 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 const targetRegion = process.env.TARGET_REGION || "all";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
+const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function sendTelegramChunks(text) {
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID || !text.trim()) return;
+  const maxLen = 3800;
+  const lines = text.split("\n");
+  const chunks = [];
+  let buf = "";
+  for (const line of lines) {
+    if ((buf + "\n" + line).length > maxLen && buf.length > 0) {
+      chunks.push(buf);
+      buf = line;
+    } else {
+      buf = buf ? `${buf}\n${line}` : line;
+    }
+  }
+  if (buf) chunks.push(buf);
+
+  for (const chunk of chunks) {
+    const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: TELEGRAM_CHAT_ID,
+        text: chunk,
+        disable_web_page_preview: true,
+      }),
+    });
+    if (!res.ok) {
+      console.warn("Telegram send warning:", res.status, await res.text());
+    }
+    await sleep(300);
+  }
+}
+
+function formatTelegramSummary(changesPayload) {
+  const isDeliv = (c) =>
+    c.change_type === "DELIVERED" || String(c.new_status || "").toUpperCase().startsWith("DELIVERED");
+  const delivRows = changesPayload.filter(isDeliv);
+  const newRows = changesPayload.filter((c) => c.change_type === "NEW_SHIPMENT" && !isDeliv(c));
+  const updRows = changesPayload.filter((c) => c.change_type === "STATUS_UPDATE");
+
+  const sumUnits = (arr) => arr.reduce((a, b) => a + (b.jumlah_unit || 0), 0);
+  const wibTime = new Date().toLocaleString("id-ID", { timeZone: "Asia/Jakarta" });
+
+  const out = [
+    `📦 IFP 2026 Update (${targetRegion})`,
+    `🕒 ${wibTime} WIB`,
+    `✅ DELIVERED: ${delivRows.length} sekolah (${sumUnits(delivRows)} unit)`,
+    `🆕 Baru Masuk: ${newRows.length} sekolah (${sumUnits(newRows)} unit)`,
+    `🚚 Update Status: ${updRows.length} sekolah (${sumUnits(updRows)} unit)`,
+    "",
+  ];
+
+  const ordered = [...delivRows, ...newRows, ...updRows];
+  for (const c of ordered.slice(0, 60)) {
+    const icon = isDeliv(c) ? "✅" : c.change_type === "NEW_SHIPMENT" ? "🆕" : "🚚";
+    out.push(
+      `${icon} ${c.nama_sekolah} (${c.npsn}) - ${c.jumlah_unit} unit\n   ${c.region_name} · ${c.kecamatan}\n   ${c.new_status}\n   📍 ${c.new_lokasi || "-"}`
+    );
+  }
+  if (ordered.length > 60) {
+    out.push(`\n...dan ${ordered.length - 60} sekolah lainnya (cek menu Histori di web).`);
+  }
+  return out.join("\n");
+}
 
 async function main() {
   // Fetch ONLY schools where is_delivered = false
@@ -187,6 +254,15 @@ async function main() {
       await sb.from("tracking_changes").insert(changesPayload.slice(i, i + 300));
     }
     console.log(`Logged ${changesPayload.length} changes to tracking_changes.`);
+
+    if (changesPayload.length > 0) {
+      try {
+        await sendTelegramChunks(formatTelegramSummary(changesPayload));
+        console.log("Telegram notification sent.");
+      } catch (tgErr) {
+        console.warn("Telegram notification failed:", tgErr?.message || tgErr);
+      }
+    }
 
     if (jobId) {
       const delivCount = changesPayload.filter((c) => c.change_type === "DELIVERED").length;
