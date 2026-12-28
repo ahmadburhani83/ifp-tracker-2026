@@ -8,6 +8,8 @@ export interface DateBucketStat {
   activeSchools: number;
   deliveredSchools: number;
   inProgressSchools: number;
+  partialSchools: number;
+  partialMissingUnits: number;
   totalResi: number;
   deliveredUnits: number;
   inProgressUnits: number;
@@ -68,14 +70,15 @@ export async function GET() {
       };
     });
 
-    // Fetch active Kemendikbud schools to compute per-date breakdown for region cards
+    // Fetch active Kemendikbud schools to compute per-date & partial-delivered breakdown
     const byDate: Record<string, Record<string, DateBucketStat>> = {};
+    const partialByRegion: Record<string, { schools: number; missingUnits: number }> = {};
     const dateSet = new Set<string>();
 
     for (let from = 0; from < 15000; from += 1000) {
       const { data: activeRows, error: activeErr } = await sb
         .from("schools")
-        .select("region_slug, is_delivered, jumlah_resi, waktu_terakhir")
+        .select("region_slug, is_delivered, jumlah_resi, delivered_resi, status_terakhir, waktu_terakhir")
         .eq("is_kemendikbud", true)
         .eq("has_shipment", true)
         .range(from, from + 999);
@@ -83,6 +86,21 @@ export async function GET() {
       if (activeErr || !activeRows || activeRows.length === 0) break;
 
       for (const row of activeRows) {
+        const units = Number(row.jumlah_resi || 0);
+        const delivResi = Number(row.delivered_resi || 0);
+        const isPartial =
+          !row.is_delivered &&
+          String(row.status_terakhir || "").toUpperCase().startsWith("DELIVERED");
+        const missing = isPartial ? Math.max(0, units - delivResi) : 0;
+
+        if (isPartial) {
+          if (!partialByRegion[row.region_slug]) {
+            partialByRegion[row.region_slug] = { schools: 0, missingUnits: 0 };
+          }
+          partialByRegion[row.region_slug].schools += 1;
+          partialByRegion[row.region_slug].missingUnits += missing;
+        }
+
         const dt = String(row.waktu_terakhir || "").slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) continue;
         dateSet.add(dt);
@@ -92,13 +110,14 @@ export async function GET() {
             activeSchools: 0,
             deliveredSchools: 0,
             inProgressSchools: 0,
+            partialSchools: 0,
+            partialMissingUnits: 0,
             totalResi: 0,
             deliveredUnits: 0,
             inProgressUnits: 0,
           };
         }
         const bucket = byDate[dt][row.region_slug];
-        const units = Number(row.jumlah_resi || 0);
         bucket.activeSchools += 1;
         bucket.totalResi += units;
         if (row.is_delivered) {
@@ -107,20 +126,30 @@ export async function GET() {
         } else {
           bucket.inProgressSchools += 1;
           bucket.inProgressUnits += units;
+          if (isPartial) {
+            bucket.partialSchools += 1;
+            bucket.partialMissingUnits += missing;
+          }
         }
       }
 
       if (activeRows.length < 1000) break;
     }
 
+    const regionsWithPartial = regions.map((r) => ({
+      ...r,
+      partialSchools: partialByRegion[r.slug]?.schools ?? 0,
+      partialMissingUnits: partialByRegion[r.slug]?.missingUnits ?? 0,
+    }));
+
     const dates = Array.from(dateSet).sort((a, b) => b.localeCompare(a));
 
     return NextResponse.json({
       configured: true,
       cloudTriggerEnabled,
+      regions: regionsWithPartial,
       dates,
       byDate,
-      regions,
     });
   } catch (err) {
     return NextResponse.json(

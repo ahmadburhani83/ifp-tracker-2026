@@ -25,6 +25,8 @@ export interface RegionStat {
   totalResi: number;
   deliveredUnits: number;
   inProgressUnits: number;
+  partialSchools?: number;
+  partialMissingUnits?: number;
   lastUpdated: string | null;
 }
 
@@ -32,6 +34,8 @@ interface DateBucketStat {
   activeSchools: number;
   deliveredSchools: number;
   inProgressSchools: number;
+  partialSchools?: number;
+  partialMissingUnits?: number;
   totalResi: number;
   deliveredUnits: number;
   inProgressUnits: number;
@@ -326,6 +330,9 @@ export default function DashboardClient() {
           const totalUnit = selectedDate === "ALL" ? r.totalResi : bucket?.totalResi ?? 0;
           const delivUnit = selectedDate === "ALL" ? r.deliveredUnits : bucket?.deliveredUnits ?? 0;
           const procUnit = selectedDate === "ALL" ? r.inProgressUnits : bucket?.inProgressUnits ?? 0;
+          const partialCount = selectedDate === "ALL" ? r.partialSchools ?? 0 : bucket?.partialSchools ?? 0;
+          const partialMissing =
+            selectedDate === "ALL" ? r.partialMissingUnits ?? 0 : bucket?.partialMissingUnits ?? 0;
 
           const pct = activeCount > 0 ? Math.round((delivCount / activeCount) * 100) : 0;
           const isBusy = triggeringSlug === r.slug;
@@ -413,6 +420,16 @@ export default function DashboardClient() {
                     </div>
                   </div>
                 </div>
+
+                {partialCount > 0 && (
+                  <Link
+                    href={`/wilayah/${r.slug}?tab=transit`}
+                    className="mt-2 flex items-center justify-between rounded bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    <span>DELIVERED (kurang {partialMissing.toLocaleString("id-ID")} unit)</span>
+                    <span className="tabular-nums">{partialCount} sekolah</span>
+                  </Link>
+                )}
 
                 <div className="mt-3">
                   <div className="mb-1 flex justify-between text-[11px] font-medium text-slate-700">
