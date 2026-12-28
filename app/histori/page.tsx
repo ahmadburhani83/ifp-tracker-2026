@@ -111,21 +111,28 @@ export default function HistoriPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return changes.filter((c) => {
-      if (typeFilter === "PARTIAL") {
-        if (!isPartialChange(c)) return false;
-      } else if (typeFilter === "DELIVERED") {
-        if (!isDeliveredChange(c)) return false;
-      } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
-        return false;
-      }
-      if (dateFilter !== "ALL" && !(c.waktu_terakhir || "").startsWith(dateFilter)) return false;
-      if (q) {
-        const hay = `${c.npsn} ${c.nama_sekolah} ${c.kecamatan} ${c.new_status} ${c.new_lokasi}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return changes
+      .filter((c) => {
+        if (typeFilter === "PARTIAL") {
+          if (!isPartialChange(c)) return false;
+        } else if (typeFilter === "DELIVERED") {
+          if (!isDeliveredChange(c)) return false;
+        } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
+          return false;
+        }
+        if (dateFilter !== "ALL" && !(c.waktu_terakhir || "").startsWith(dateFilter)) return false;
+        if (q) {
+          const hay = `${c.npsn} ${c.nama_sekolah} ${c.kecamatan} ${c.new_status} ${c.new_lokasi}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const wa = a.waktu_terakhir || "";
+        const wb = b.waktu_terakhir || "";
+        if (wb !== wa) return wb.localeCompare(wa);
+        return (b.created_at || "").localeCompare(a.created_at || "");
+      });
   }, [changes, typeFilter, dateFilter, query]);
 
   const totalUnits = filtered.reduce((acc, c) => acc + (c.jumlah_unit || 0), 0);
