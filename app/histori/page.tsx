@@ -36,6 +36,9 @@ interface ChangeRow {
   waktu_terakhir: string;
   source: string;
   created_at: string;
+  school_is_delivered?: boolean | null;
+  school_jumlah_resi?: number | null;
+  school_delivered_resi?: number | null;
 }
 
 export default function HistoriPage() {
@@ -51,7 +54,7 @@ export default function HistoriPage() {
   const [typeFilter, setTypeFilter] = useState(() => {
     if (typeof window !== "undefined") {
       const t = new URLSearchParams(window.location.search).get("type");
-      if (t && ["ALL", "NEW_SHIPMENT", "DELIVERED", "STATUS_UPDATE"].includes(t)) return t;
+      if (t && ["ALL", "NEW_SHIPMENT", "DELIVERED", "PARTIAL", "STATUS_UPDATE"].includes(t)) return t;
     }
     return "ALL";
   });
@@ -83,6 +86,13 @@ export default function HistoriPage() {
     return () => window.removeEventListener("ifp:read-cloud", onReadCloud);
   }, [loadChanges]);
 
+  const isPartialChange = (c: ChangeRow) =>
+    (c.new_status || "").toUpperCase().startsWith("DELIVERED") &&
+    c.school_is_delivered === false &&
+    typeof c.school_jumlah_resi === "number" &&
+    typeof c.school_delivered_resi === "number" &&
+    c.school_jumlah_resi > c.school_delivered_resi;
+
   const isDeliveredChange = (c: ChangeRow) =>
     c.change_type === "DELIVERED" ||
     (c.new_status || "").toUpperCase().startsWith("DELIVERED");
@@ -90,7 +100,9 @@ export default function HistoriPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return changes.filter((c) => {
-      if (typeFilter === "DELIVERED") {
+      if (typeFilter === "PARTIAL") {
+        if (!isPartialChange(c)) return false;
+      } else if (typeFilter === "DELIVERED") {
         if (!isDeliveredChange(c)) return false;
       } else if (typeFilter !== "ALL" && c.change_type !== typeFilter) {
         return false;
@@ -133,6 +145,15 @@ export default function HistoriPage() {
   }
 
   function renderBadge(c: ChangeRow) {
+    if (isPartialChange(c)) {
+      const kurang = (c.school_jumlah_resi || 0) - (c.school_delivered_resi || 0);
+      return (
+        <span className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+          <Clock className="h-3 w-3" />
+          DELIVERED (kurang {kurang})
+        </span>
+      );
+    }
     if (isDeliveredChange(c)) {
       return (
         <span className="inline-flex items-center gap-1 rounded bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">
@@ -286,6 +307,7 @@ export default function HistoriPage() {
           <option value="ALL">Semua Jenis Perubahan</option>
           <option value="NEW_SHIPMENT">Baru Masuk</option>
           <option value="DELIVERED">Baru DELIVERED</option>
+          <option value="PARTIAL">DELIVERED (Kurang Unit)</option>
           <option value="STATUS_UPDATE">Update Status</option>
         </select>
       </div>

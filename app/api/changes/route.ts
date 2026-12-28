@@ -36,8 +36,39 @@ export async function GET(req: NextRequest) {
     if (changesRes.error) throw changesRes.error;
     if (jobsRes.error) throw jobsRes.error;
 
+    const rawChanges = changesRes.data || [];
+    const npsns = Array.from(new Set(rawChanges.map((c) => c.npsn).filter(Boolean)));
+    const schoolMap: Record<
+      string,
+      { is_delivered: boolean; jumlah_resi: number; delivered_resi: number }
+    > = {};
+
+    for (let i = 0; i < npsns.length; i += 200) {
+      const { data: sRows } = await sb
+        .from("schools")
+        .select("npsn, is_delivered, jumlah_resi, delivered_resi")
+        .in("npsn", npsns.slice(i, i + 200));
+      for (const s of sRows || []) {
+        schoolMap[s.npsn] = {
+          is_delivered: Boolean(s.is_delivered),
+          jumlah_resi: Number(s.jumlah_resi || 0),
+          delivered_resi: Number(s.delivered_resi || 0),
+        };
+      }
+    }
+
+    const enrichedChanges = rawChanges.map((c) => {
+      const st = schoolMap[c.npsn];
+      return {
+        ...c,
+        school_is_delivered: st?.is_delivered ?? null,
+        school_jumlah_resi: st?.jumlah_resi ?? null,
+        school_delivered_resi: st?.delivered_resi ?? null,
+      };
+    });
+
     return NextResponse.json({
-      changes: changesRes.data || [],
+      changes: enrichedChanges,
       jobs: jobsRes.data || [],
     });
   } catch (err) {
