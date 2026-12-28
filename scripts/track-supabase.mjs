@@ -110,17 +110,17 @@ function formatTelegramSummary(changesPayload) {
     out.push("", `<b>${escapeHtml(reg)}</b>`, "----------------------------------");
     if (b.deliv.s > 0) {
       out.push(
-        `<a href="${APP_URL}/histori?region=${slugEnc}&type=DELIVERED">DELIVERED</a>     : ${b.deliv.s} sekolah (${b.deliv.u} unit)`
+        `DELIVERED     : ${b.deliv.s} sekolah (${b.deliv.u} unit)\n${APP_URL}/histori?region=${slugEnc}&type=DELIVERED`
       );
     }
     if (b.baru.s > 0) {
       out.push(
-        `<a href="${APP_URL}/histori?region=${slugEnc}&type=NEW_SHIPMENT">Baru Masuk</a>    : ${b.baru.s} sekolah (${b.baru.u} unit)`
+        `Baru Masuk    : ${b.baru.s} sekolah (${b.baru.u} unit)\n${APP_URL}/histori?region=${slugEnc}&type=NEW_SHIPMENT`
       );
     }
     if (b.update.s > 0) {
       out.push(
-        `<a href="${APP_URL}/histori?region=${slugEnc}&type=STATUS_UPDATE">Update Status</a> : ${b.update.s} sekolah (${b.update.u} unit)`
+        `Update Status : ${b.update.s} sekolah (${b.update.u} unit)\n${APP_URL}/histori?region=${slugEnc}&type=STATUS_UPDATE`
       );
     }
   }
