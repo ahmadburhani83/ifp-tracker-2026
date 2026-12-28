@@ -74,7 +74,13 @@ export default function RegionClient({
   const [recentChanges, setRecentChanges] = useState<RegionChange[]>([]);
   const [showChanges, setShowChanges] = useState(false);
 
-  const [tab, setTab] = useState<StatusTab>("active");
+  const [tab, setTab] = useState<StatusTab>(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("tab");
+      if (t && ["active", "delivered", "transit", "all"].includes(t)) return t as StatusTab;
+    }
+    return "active";
+  });
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [kecFilter, setKecFilter] = useState<string>("ALL");
   const [bentukFilter, setBentukFilter] = useState<string>("ALL");

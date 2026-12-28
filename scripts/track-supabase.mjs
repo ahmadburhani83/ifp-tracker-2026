@@ -12,7 +12,15 @@ const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: fal
 const targetRegion = process.env.TARGET_REGION || "all";
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
+const APP_URL = (process.env.APP_URL || "https://ifp-tracker-2026.vercel.app").replace(/\/$/, "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
 
 async function sendTelegramChunks(text) {
   if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID || !text.trim()) return;
@@ -37,6 +45,7 @@ async function sendTelegramChunks(text) {
       body: JSON.stringify({
         chat_id: TELEGRAM_CHAT_ID,
         text: chunk,
+        parse_mode: "HTML",
         disable_web_page_preview: true,
       }),
     });
@@ -65,8 +74,10 @@ function formatTelegramSummary(changesPayload) {
     if (w && (maxWaktu === "-" || w > maxWaktu)) maxWaktu = w;
 
     const reg = c.region_name || c.region_slug || "Lainnya";
+    const slug = c.region_slug || "all";
     if (!byRegion.has(reg)) {
       byRegion.set(reg, {
+        slug,
         deliv: { s: 0, u: 0 },
         baru: { s: 0, u: 0 },
         update: { s: 0, u: 0 },
@@ -95,10 +106,23 @@ function formatTelegramSummary(changesPayload) {
   const regions = Array.from(byRegion.keys()).sort((a, b) => a.localeCompare(b));
   for (const reg of regions) {
     const b = byRegion.get(reg);
-    out.push("", "=============", reg, "=============");
-    if (b.deliv.s > 0) out.push(`DELIVERED     : ${b.deliv.s} sekolah (${b.deliv.u} unit)`);
-    if (b.baru.s > 0) out.push(`Baru Masuk    : ${b.baru.s} sekolah (${b.baru.u} unit)`);
-    if (b.update.s > 0) out.push(`Update Status : ${b.update.s} sekolah (${b.update.u} unit)`);
+    const slugEnc = encodeURIComponent(b.slug);
+    out.push("", "=============", `<b>${escapeHtml(reg)}</b>`, "=============");
+    if (b.deliv.s > 0) {
+      out.push(
+        `<a href="${APP_URL}/histori?region=${slugEnc}&type=DELIVERED">DELIVERED</a> : ${b.deliv.s} sekolah (${b.deliv.u} unit)`
+      );
+    }
+    if (b.baru.s > 0) {
+      out.push(
+        `<a href="${APP_URL}/histori?region=${slugEnc}&type=NEW_SHIPMENT">Baru Masuk</a> : ${b.baru.s} sekolah (${b.baru.u} unit)`
+      );
+    }
+    if (b.update.s > 0) {
+      out.push(
+        `<a href="${APP_URL}/histori?region=${slugEnc}&type=STATUS_UPDATE">Update Status</a> : ${b.update.s} sekolah (${b.update.u} unit)`
+      );
+    }
   }
 
   return out.join("\n");

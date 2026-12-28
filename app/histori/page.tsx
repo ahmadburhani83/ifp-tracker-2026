@@ -41,8 +41,20 @@ interface ChangeRow {
 export default function HistoriPage() {
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [changes, setChanges] = useState<ChangeRow[]>([]);
-  const [regionFilter, setRegionFilter] = useState("all");
-  const [typeFilter, setTypeFilter] = useState("ALL");
+  const [regionFilter, setRegionFilter] = useState(() => {
+    if (typeof window !== "undefined") {
+      const r = new URLSearchParams(window.location.search).get("region");
+      if (r && (r === "all" || REGION_MAP[r])) return r;
+    }
+    return "all";
+  });
+  const [typeFilter, setTypeFilter] = useState(() => {
+    if (typeof window !== "undefined") {
+      const t = new URLSearchParams(window.location.search).get("type");
+      if (t && ["ALL", "NEW_SHIPMENT", "DELIVERED", "STATUS_UPDATE"].includes(t)) return t;
+    }
+    return "ALL";
+  });
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [historyTarget, setHistoryTarget] = useState<{ npsn: string; nama: string } | null>(null);
