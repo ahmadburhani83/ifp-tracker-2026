@@ -62,8 +62,8 @@ function formatIndoDate(ymd: string): string {
 
 async function sendTelegramReply(chatId: number | string, text: string, replyTo?: number) {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) return;
-  await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+  if (!token) return { sent: false, reason: "missing_token" };
+  let res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -74,6 +74,21 @@ async function sendTelegramReply(chatId: number | string, text: string, replyTo?
       ...(replyTo ? { reply_to_message_id: replyTo } : {}),
     }),
   });
+  let json = await res.json().catch(() => ({}));
+  if (!res.ok && replyTo) {
+    res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text,
+        parse_mode: "HTML",
+        disable_web_page_preview: true,
+      }),
+    });
+    json = await res.json().catch(() => ({}));
+  }
+  return { sent: Boolean(json?.ok), status: res.status, description: json?.description };
 }
 
 export async function POST(req: NextRequest) {
@@ -232,8 +247,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    await sendTelegramReply(chatId, lines.join("\n"), messageId);
-    return NextResponse.json({ ok: true });
+    const tgResult = await sendTelegramReply(chatId, lines.join("\n"), messageId);
+    return NextResponse.json({
+      ok: true,
+      hasToken: Boolean(process.env.TELEGRAM_BOT_TOKEN),
+      rowsCount: rows.length,
+      tgResult,
+    });
   } catch (err) {
     console.error("Telegram webhook error:", err);
     return NextResponse.json({ ok: true });
