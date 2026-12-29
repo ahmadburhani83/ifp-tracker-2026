@@ -27,6 +27,7 @@ async function handleCron(req: NextRequest) {
   }
 
   const region = req.nextUrl.searchParams.get("region") || "all";
+  const jenjang = (req.nextUrl.searchParams.get("jenjang") || "all").trim();
 
   try {
     const ghRes = await fetch(
@@ -40,7 +41,7 @@ async function handleCron(req: NextRequest) {
         },
         body: JSON.stringify({
           ref: "main",
-          inputs: { region },
+          inputs: { region, jenjang },
         }),
       }
     );
@@ -59,7 +60,7 @@ async function handleCron(req: NextRequest) {
         await sb.from("tracking_jobs").insert({
           region_slug: region,
           status: "dispatched",
-          message: `Trigger cron-job.org dikirim ke GitHub Actions (${region})`,
+          message: `Trigger cron-job.org dikirim ke GitHub Actions (${region}${jenjang !== "all" ? ` · ${jenjang}` : ""})`,
           started_at: new Date().toISOString(),
         });
       } catch {
@@ -71,6 +72,7 @@ async function handleCron(req: NextRequest) {
       ok: true,
       mode: "cron",
       region,
+      jenjang,
       dispatchedAt: new Date().toISOString(),
     });
   } catch (err) {

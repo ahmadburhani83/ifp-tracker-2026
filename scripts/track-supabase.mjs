@@ -10,6 +10,12 @@ if (!SUPABASE_URL || !SERVICE_KEY) {
 
 const sb = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } });
 const targetRegion = process.env.TARGET_REGION || "all";
+const targetJenjangRaw = (process.env.TARGET_JENJANG || "all").trim();
+const targetJenjangList =
+  targetJenjangRaw.toLowerCase() === "all" || !targetJenjangRaw
+    ? null
+    : targetJenjangRaw.split(",").map((s) => s.trim()).filter(Boolean);
+const targetLabel = targetJenjangList ? `${targetRegion} · ${targetJenjangList.join(",")}` : targetRegion;
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
 const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID || "";
 const APP_URL = (process.env.APP_URL || "https://ifp-tracker-2026.vercel.app").replace(/\/$/, "");
@@ -98,7 +104,7 @@ function formatTelegramSummary(changesPayload) {
   }
 
   const out = [
-    `📦 UPDATE IFP 2026`,
+    targetJenjangList ? `📦 UPDATE IFP 2026 (${escapeHtml(targetJenjangList.join(", "))})` : `📦 UPDATE IFP 2026`,
     `Tanggal : ${todayStr}`,
     `Update SarTrans Terakhir : ${maxWaktu}`,
   ];
@@ -142,6 +148,7 @@ async function main() {
       .order("npsn", { ascending: true })
       .range(from, from + 999);
     if (targetRegion !== "all") q = q.eq("region_slug", targetRegion);
+    if (targetJenjangList && targetJenjangList.length > 0) q = q.in("bentuk", targetJenjangList);
     const { data, error } = await q;
     if (error) throw error;
     if (!data || data.length === 0) break;
@@ -149,7 +156,7 @@ async function main() {
     if (data.length < 1000) break;
   }
 
-  console.log(`Pending non-delivered schools to check (${targetRegion}): ${pending.length}`);
+  console.log(`Pending non-delivered schools to check (${targetLabel}): ${pending.length}`);
   const startedIso = new Date().toISOString();
   let jobId = null;
   try {
@@ -159,7 +166,7 @@ async function main() {
         region_slug: targetRegion,
         status: "running",
         total_pending: pending.length,
-        message: `Memulai tracking cloud (${targetRegion})`,
+        message: `Memulai tracking cloud (${targetLabel})`,
         started_at: startedIso,
       })
       .select("id")
