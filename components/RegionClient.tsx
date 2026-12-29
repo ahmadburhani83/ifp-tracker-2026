@@ -92,7 +92,13 @@ export default function RegionClient({
   const [viewMode, setViewMode] = useState<"list" | "map">("list");
   const [kecFilter, setKecFilter] = useState<string>("ALL");
   const [bentukFilter, setBentukFilter] = useState<string>("ALL");
-  const [dateFilter, setDateFilter] = useState<string>("ALL");
+  const [dateFilter, setDateFilter] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      const d = new URLSearchParams(window.location.search).get("date");
+      if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+    }
+    return "ALL";
+  });
   const [query, setQuery] = useState<string>("");
 
   const [running, setRunning] = useState(false);
