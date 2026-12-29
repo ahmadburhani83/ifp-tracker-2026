@@ -3,6 +3,15 @@ import { getServiceSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
+const JENJANG_SLOTS = [
+  "SMA,SMK,SLB,SPK SMA",
+  "SMP,SPK SMP",
+  "SD,SPK SD",
+  "SPS,TPA",
+  "KB,SPK KB",
+  "TK,SPK TK",
+];
+
 async function handleCron(req: NextRequest) {
   const keyParam = req.nextUrl.searchParams.get("key") || "";
   const authHeader = req.headers.get("authorization") || "";
@@ -27,7 +36,12 @@ async function handleCron(req: NextRequest) {
   }
 
   const region = req.nextUrl.searchParams.get("region") || "all";
-  const jenjang = (req.nextUrl.searchParams.get("jenjang") || "all").trim();
+  const autoMode = req.nextUrl.searchParams.get("auto") || "";
+  let jenjang = (req.nextUrl.searchParams.get("jenjang") || "all").trim();
+  if (autoMode === "15m" && jenjang === "all") {
+    const slotIdx = Math.round(Date.now() / (15 * 60 * 1000)) % JENJANG_SLOTS.length;
+    jenjang = JENJANG_SLOTS[slotIdx];
+  }
 
   try {
     const ghRes = await fetch(
